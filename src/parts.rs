@@ -95,15 +95,11 @@ type Pickers<'w, 's> = Query<
     With<FilePicker>,
 >;
 
-type Parts<'w, 's> =
-    Query<'w, 's, (&'static mut UiArea, &'static mut ComputedWidgetArea), Without<FilePicker>>;
-
-/// Places the field after the prompt on the first row and the list beneath;
-/// as the picker's children they draw over its area.
+/// Places the field after the prompt on the first row and the list beneath.
 pub(crate) fn place_file_picker_parts(
     cameras: CameraViewports,
     pickers: Pickers,
-    mut parts: Parts,
+    mut parts: Query<(&mut UiArea, &mut ComputedWidgetArea), Without<FilePicker>>,
 ) {
     for (picker_area, camera, look, pair) in &pickers {
         let moved = picker_area.is_changed() || pair.is_added() || look.is_changed();
@@ -113,19 +109,15 @@ pub(crate) fn place_file_picker_parts(
         let viewport = cameras.of(camera.0);
         let prompt = u16::try_from(look.prompt.width()).unwrap_or(u16::MAX);
         let (field, list) = split_area(picker_area.0, prompt);
-        place(&mut parts, pair.field, field, viewport);
-        place(&mut parts, pair.list, list, viewport);
+        for (part, rect) in [(pair.field, field), (pair.list, list)] {
+            let Ok((mut area, mut computed)) = parts.get_mut(part) else {
+                continue;
+            };
+            computed.set_if_neq(ComputedWidgetArea(rect));
+            let local = viewport.map_or(rect, |viewport| local_area(rect, viewport));
+            area.set_if_neq(UiArea::Fixed(local));
+        }
     }
-}
-
-/// Writes a part's screen and camera-local areas.
-fn place(parts: &mut Parts, part: Entity, rect: Rect, viewport: Option<Rect>) {
-    let Ok((mut area, mut computed)) = parts.get_mut(part) else {
-        return;
-    };
-    computed.set_if_neq(ComputedWidgetArea(rect));
-    let local = viewport.map_or(rect, |viewport| local_area(rect, viewport));
-    area.set_if_neq(UiArea::Fixed(local));
 }
 
 type ListLookChanged = Or<(

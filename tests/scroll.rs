@@ -92,14 +92,19 @@ fn a_picker_placed_late_opens_at_its_top() {
     assert!(rows(&app)[2].starts_with("> p00.txt"), "{:?}", rows(&app));
 }
 
+/// Up from the last row, so the cursor sits inside the scrolled view: a
+/// reveal from the top would then land on another offset.
+const STEPS_BACK: usize = 2;
+
 #[test]
 fn a_picker_shown_again_keeps_its_scroll() {
     let dir = tall_scratch();
     let mut app = app();
     let list = scrolled_picker(&mut app, &dir);
     let picker = app.world().get::<ChildOf>(list).unwrap().parent();
-    press_key(&mut app, Key::ArrowUp);
-    press_key(&mut app, Key::ArrowUp);
+    for _ in 0..STEPS_BACK {
+        press_key(&mut app, Key::ArrowUp);
+    }
     let scrolled = offset(&app, list);
     assert_ne!(scrolled, Position::ORIGIN);
 
@@ -111,5 +116,6 @@ fn a_picker_shown_again_keeps_its_scroll() {
     }
 
     assert_eq!(offset(&app, list), scrolled);
-    assert!(rows(&app)[usize::from(ROWS) - 3].starts_with("> p09.txt"));
+    let cursor_row = format!("> p{:02}.txt", DEEP_FILES - 1 - STEPS_BACK);
+    assert!(rows(&app).iter().any(|row| row.starts_with(&cursor_row)));
 }
