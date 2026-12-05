@@ -7,6 +7,7 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_input::keyboard::Key;
 use plurimus_core::ratatui_core::layout::{Position, Rect};
+use plurimus_core::{Hidden, Propagate};
 use plurimus_filepicker::file_picker;
 use plurimus_ui::{ScrollOffset, UiArea};
 use support::{
@@ -108,12 +109,13 @@ fn a_picker_shown_again_keeps_its_scroll() {
     let scrolled = offset(&app, list);
     assert_ne!(scrolled, Position::ORIGIN);
 
-    for area in [Rect::ZERO, Rect::new(0, 0, COLS, ROWS)] {
-        app.world_mut()
-            .entity_mut(picker)
-            .insert(UiArea::Fixed(area));
-        app.update();
-    }
+    app.world_mut().entity_mut(picker).insert(Propagate(Hidden));
+    app.update();
+    assert!(!rows(&app).iter().any(|row| row.contains(".txt")));
+    app.world_mut()
+        .entity_mut(picker)
+        .remove::<Propagate<Hidden>>();
+    app.update();
 
     assert_eq!(offset(&app, list), scrolled);
     let cursor_row = format!("> p{:02}.txt", DEEP_FILES - 1 - STEPS_BACK);

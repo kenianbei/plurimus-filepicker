@@ -24,7 +24,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   left it included. It was put back at its cursor before. One given its area
   after its first frame still opens at its top with its cursor showing.
 
-## [0.4.0] - 2026-11-09
+## [0.4.0] - 2026-11-08
 
 ### Added
 
