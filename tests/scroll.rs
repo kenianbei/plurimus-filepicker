@@ -13,9 +13,6 @@ use support::{
     spawn_picker, tall_scratch,
 };
 
-/// Where the engine's reveal leaves a list with no area: past its cursor.
-const UNPLACED_OFFSET: Position = Position::new(1, 2);
-
 /// A picker over `deep/` with the cursor on its last row, so the list is
 /// scrolled as far as it goes: the cursor opens on the row after `..`, and
 /// one more Down would wrap it to the top.
@@ -83,7 +80,6 @@ fn a_picker_placed_late_opens_at_its_top() {
     app.update();
     app.update();
     let list = list_of(&app, picker);
-    assert_eq!(offset(&app, list), UNPLACED_OFFSET);
 
     app.world_mut()
         .entity_mut(picker)

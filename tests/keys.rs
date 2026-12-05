@@ -12,7 +12,7 @@ use bevy_input::keyboard::Key;
 use plurimus_filepicker::{FilePicker, FilePickerAction, FilePickerLook};
 use plurimus_term::MouseButton;
 use plurimus_ui::bevy_input_focus::InputFocus;
-use plurimus_ui::{InteractionDisabled, ModalDismiss, ValueChange};
+use plurimus_ui::{DismissCause, InteractionDisabled, ModalDismiss, ValueChange};
 use support::{
     Heard, character, click, click_button, command, cursor, directory, field_of, focused, list_of,
     listening_parent, path, press_key, press_key_with_ctrl, repeat_key, row_texts, rows, scratch,
@@ -23,7 +23,7 @@ use support::{
 struct Chosen(Vec<(Entity, PathBuf)>);
 
 #[derive(Resource, Default)]
-struct Dismissed(Vec<Entity>);
+struct Dismissed(Vec<(Entity, DismissCause)>);
 
 fn logged_app() -> App {
     let mut app = support::app();
@@ -35,7 +35,7 @@ fn logged_app() -> App {
         },
     );
     app.add_observer(|dismiss: On<ModalDismiss>, mut log: ResMut<Dismissed>| {
-        log.0.push(dismiss.entity);
+        log.0.push((dismiss.entity, dismiss.cause));
     });
     app
 }
@@ -264,7 +264,10 @@ fn escape_dismisses_the_picker_as_a_modal() {
     let entity = spawn_picker(&mut app, dir.path());
 
     press_key(&mut app, Key::Escape);
-    assert_eq!(app.world().resource::<Dismissed>().0, [entity]);
+    assert_eq!(
+        app.world().resource::<Dismissed>().0,
+        [(entity, DismissCause::Requested)]
+    );
 }
 
 #[test]

@@ -15,8 +15,8 @@ itself.
 
 ```toml
 [dependencies]
-plurimus = { version = "0.10", features = ["widgets"] }
-plurimus_filepicker = "0.4"
+plurimus = { version = "0.11", features = ["widgets"] }
+plurimus_filepicker = "0.5"
 ```
 
 ```rust,ignore
@@ -102,6 +102,7 @@ spawn.
 
 | plurimus_filepicker | plurimus | bevy |
 | ------------------- | -------- | ---- |
+| 0.5                 | 0.11     | 0.20 |
 | 0.4                 | 0.10     | 0.20 |
 | 0.3                 | 0.9      | 0.20 |
 | 0.2                 | 0.8      | 0.19 |

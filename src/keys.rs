@@ -10,8 +10,8 @@ use plurimus_ui::bevy_input_focus::{FocusCause, FocusedInput, InputFocus};
 use plurimus_ui::bevy_picking::events::{PointerClick, PointerPress};
 use plurimus_ui::bevy_picking::pointer::PointerButton;
 use plurimus_ui::{
-    ComputedDisabled, ComputedWidgetArea, Key, KeyBinding, ModalDismiss, PressFocusDisabled,
-    ValueChange, first_bound,
+    ComputedDisabled, ComputedWidgetArea, DismissCause, Key, KeyBinding, ModalDismiss,
+    PressFocusDisabled, ValueChange, first_bound,
 };
 use plurimus_widgets::ActiveDescendant;
 
@@ -37,7 +37,8 @@ pub enum FilePickerAction {
     Complete,
     /// Flips whether dot-entries are listed.
     ToggleHidden,
-    /// Triggers `ModalDismiss` on the picker; the app decides what it means.
+    /// Triggers `ModalDismiss` on the picker with `DismissCause::Requested`;
+    /// the app decides what it means.
     Close,
     /// Moves the list's cursor up a row, from the first to the last.
     Up,
@@ -146,7 +147,9 @@ impl PickerAccess<'_, '_> {
                     look.hidden = !look.hidden;
                 }
             }
-            FilePickerAction::Close => self.commands.trigger(ModalDismiss { entity: picker }),
+            FilePickerAction::Close => self
+                .commands
+                .trigger(ModalDismiss::new(picker, DismissCause::Requested)),
             FilePickerAction::Up
             | FilePickerAction::Down
             | FilePickerAction::PageUp
