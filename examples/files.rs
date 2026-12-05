@@ -23,7 +23,9 @@ use plurimus_filepicker::{FilePicker, FilePickerPlugin, file_picker};
 use plurimus_term::HeldModifiers;
 use plurimus_ui::bevy_input_focus::tab_navigation::TabGroup;
 use plurimus_ui::bevy_input_focus::{FocusCause, InputFocus};
-use plurimus_ui::{KeyBinding, ModalDismiss, ModalOpen, UiSystems, ValueChange, first_bound};
+use plurimus_ui::{
+    DismissCause, KeyBinding, ModalDismiss, ModalOpen, UiSystems, ValueChange, first_bound,
+};
 use plurimus_widgets::{ListBoxCursor, Pane, pane};
 
 const COLS: u16 = 60;
@@ -109,9 +111,12 @@ fn choose(
     exit.write(AppExit::Success);
 }
 
-// Esc on the picker and a click outside the pane both land here.
-fn dismiss(_dismissed: On<ModalDismiss>, mut exit: MessageWriter<AppExit>) {
-    exit.write(AppExit::Success);
+// Esc on the picker and a click outside the pane both land here; so does a
+// wheel tick outside it, which a dialog outlasts.
+fn dismiss(dismissed: On<ModalDismiss>, mut exit: MessageWriter<AppExit>) {
+    if dismissed.cause != DismissCause::Wheel {
+        exit.write(AppExit::Success);
+    }
 }
 
 // Ctrl+c is the picker's: it copies the field's selection.

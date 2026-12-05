@@ -3,16 +3,13 @@ use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::{
     Added, Changed, Commands, Component, Entity, Has, Or, Query, ResMut, With, Without,
 };
-use plurimus_core::ratatui_core::layout::{Position, Rect, Size};
-use plurimus_core::{CameraViewports, ComputedUiCamera, UiArea, UiOrder, local_area};
+use plurimus_core::ratatui_core::layout::{Rect, Size};
+use plurimus_core::{CameraViewports, ComputedUiCamera, UiArea, local_area};
 use plurimus_ui::bevy_input_focus::tab_navigation::TabIndex;
 use plurimus_ui::bevy_input_focus::{FocusCause, InputFocus};
-use plurimus_ui::{
-    ComputedWidgetArea, KeyBinding, PressFocusDisabled, ScrollArea, ScrollOffset, apply_offset,
-};
+use plurimus_ui::{ComputedWidgetArea, KeyBinding, PressFocusDisabled, ScrollArea};
 use plurimus_widgets::{
-    ActiveDescendant, ListBoxCursor, ListBoxSelectionMarker, ListBoxStripe, TextInputKeys, listbox,
-    text_field,
+    ListBoxCursor, ListBoxSelectionMarker, ListBoxStripe, TextInputKeys, listbox, text_field,
 };
 
 use crate::field::reclaim_list_step;
@@ -63,7 +60,6 @@ pub(crate) fn install_file_picker_parts(
                 text_field(state.opened_on()),
                 FilePickerField,
                 UiArea::Fixed(Rect::ZERO),
-                UiOrder(0),
                 ChildOf(picker),
             ))
             .observe(reclaim_list_step)
@@ -77,7 +73,6 @@ pub(crate) fn install_file_picker_parts(
                 PressFocusDisabled,
                 ScrollArea::new(Size::ZERO),
                 UiArea::Fixed(Rect::ZERO),
-                UiOrder(0),
                 ChildOf(picker),
             ))
             .remove::<TabIndex>()
@@ -94,76 +89,35 @@ type Pickers<'w, 's> = Query<
     (
         Ref<'static, ComputedWidgetArea>,
         &'static ComputedUiCamera,
-        Option<Ref<'static, UiOrder>>,
         Ref<'static, FilePickerLook>,
         Ref<'static, FilePickerParts>,
     ),
     With<FilePicker>,
 >;
 
-type Parts<'w, 's> = Query<
-    'w,
-    's,
-    (
-        &'static mut UiArea,
-        &'static mut ComputedWidgetArea,
-        &'static mut UiOrder,
-        Option<&'static mut ScrollOffset>,
-        Option<&'static ActiveDescendant>,
-    ),
-    Without<FilePicker>,
->;
-
-/// Places the field after the prompt on the first row and the list beneath,
-/// one order above the picker so they paint over its area.
+/// Places the field after the prompt on the first row and the list beneath.
 pub(crate) fn place_file_picker_parts(
     cameras: CameraViewports,
     pickers: Pickers,
-    mut parts: Parts,
-    mut commands: Commands,
+    mut parts: Query<(&mut UiArea, &mut ComputedWidgetArea), Without<FilePicker>>,
 ) {
-    for (picker_area, camera, order, look, pair) in &pickers {
-        let moved = picker_area.is_changed()
-            || pair.is_added()
-            || look.is_changed()
-            || order.as_ref().is_some_and(Ref::is_changed);
+    for (picker_area, camera, look, pair) in &pickers {
+        let moved = picker_area.is_changed() || pair.is_added() || look.is_changed();
         if !moved {
             continue;
         }
-        let order = UiOrder(order.map_or(0, |order| order.0).saturating_add(1));
         let viewport = cameras.of(camera.0);
         let prompt = u16::try_from(look.prompt.width()).unwrap_or(u16::MAX);
         let (field, list) = split_area(picker_area.0, prompt);
-        place(&mut parts, pair.field, field, viewport, order);
-        // The engine reveals the cursor into a list with no area and leaves
-        // the offset past it; the reveal has to run again once there is one.
-        if place(&mut parts, pair.list, list, viewport, order)
-            && let Ok((.., Some(mut offset), Some(cursor))) = parts.get_mut(pair.list)
-        {
-            apply_offset(pair.list, Position::ORIGIN, &mut offset, &mut commands);
-            commands.entity(pair.list).insert(cursor.clone());
+        for (part, rect) in [(pair.field, field), (pair.list, list)] {
+            let Ok((mut area, mut computed)) = parts.get_mut(part) else {
+                continue;
+            };
+            computed.set_if_neq(ComputedWidgetArea(rect));
+            let local = viewport.map_or(rect, |viewport| local_area(rect, viewport));
+            area.set_if_neq(UiArea::Fixed(local));
         }
     }
-}
-
-/// Writes a part's screen and camera-local areas and its order, answering
-/// whether its area went from empty to having cells.
-fn place(
-    parts: &mut Parts,
-    part: Entity,
-    rect: Rect,
-    viewport: Option<Rect>,
-    order: UiOrder,
-) -> bool {
-    let Ok((mut area, mut computed, mut part_order, ..)) = parts.get_mut(part) else {
-        return false;
-    };
-    let is_revealed = computed.0.is_empty() && !rect.is_empty();
-    computed.set_if_neq(ComputedWidgetArea(rect));
-    let local = viewport.map_or(rect, |viewport| local_area(rect, viewport));
-    area.set_if_neq(UiArea::Fixed(local));
-    part_order.set_if_neq(order);
-    is_revealed
 }
 
 type ListLookChanged = Or<(

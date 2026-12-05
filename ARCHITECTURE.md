@@ -8,8 +8,9 @@ and the picker's components sit beside the app's own widgets. `bevy_input_focus`
 is not a dependency of its own: the crate reaches it through `plurimus_ui`'s
 re-export, at the version the engine uses. `bevy_text` is, at the 0.20 that
 `bevy_ui_widgets` already pulls in, for the `EditableText` of a field a host
-dressed as upstream's text input. The crate builds against plurimus 0.10, which
-runs on `bevy_picking` and `bevy_ui_widgets`' models.
+dressed as upstream's text input. The crate builds against plurimus 0.11, which
+runs on `bevy_picking` and `bevy_ui_widgets`' models and stacks widgets in the
+order of the entity tree.
 
 `FilePickerPlugin` installs the crate's systems and observers. It requires
 `CorePlugin` first and adds `WidgetsPlugin` when absent.
@@ -33,11 +34,11 @@ A picker is three entities and rows the crate respawns:
   root appears. The root's `UiWidget` draws the prompt alone.
 - **The field**, a child spawned beside the list: `text_field` over the opening
   text, so `TextField`, `TextInput`, `TabIndex(0)` and a `UiWidget`, plus the
-  public marker `FilePickerField`, a `UiArea::Fixed` and a `UiOrder`. The
-  field's text is the whole state. The engine edits it: `text_input_key` through
-  the field's `TextInputKeys`, `text_input_paste`, the clipboard through
-  `Clipboard`, and the pointer through `text_input_press` and `text_input_drag`;
-  it emits `ValueChange<String>`, clears the selection in `text_input_blur` on
+  public marker `FilePickerField` and a `UiArea::Fixed`. The field's text is the
+  whole state. The engine edits it: `text_input_key` through the field's
+  `TextInputKeys`, `text_input_paste`, the clipboard through `Clipboard`, and
+  the pointer through `text_input_press` and `text_input_drag`; it emits
+  `ValueChange<String>`, clears the selection in `text_input_blur` on
   `FocusLost`, draws the row in `style_text_inputs` and publishes the caret's
   cell in `WidgetCursor`. The picker reads and writes the text through the
   private `field::FieldText`: the field's `EditableText` when it carries one,
@@ -56,9 +57,9 @@ A picker is three entities and rows the crate respawns:
 - **The list**, a child spawned from `listbox()` with its `TabIndex` removed, so
   `ListBox`, which requires `ActiveDescendant`, with `Hovered`, `StylistCache`,
   `ComputedWidgetArea` and a `UiWidget`, and carrying the public marker
-  `FilePickerList`, `PressFocusDisabled`, a `ScrollArea`, a `UiArea::Fixed` and
-  a `UiOrder`. It binds no keys: upstream's list keys act on a focused list, and
-  this one never holds focus. `ListBoxCursor`, `ListBoxStripe` and
+  `FilePickerList`, `PressFocusDisabled`, a `ScrollArea` and a `UiArea::Fixed`.
+  It binds no keys: upstream's list keys act on a focused list, and this one
+  never holds focus. `ListBoxCursor`, `ListBoxStripe` and
   `ListBoxSelectionMarker` on the root are copied onto the list on
   `Added<FilePickerParts>` and whenever they change on the root; a removal is
   not copied.
@@ -146,17 +147,16 @@ frame ahead of the engine's row passes:
    origin through `apply_offset`, so a scroll from the rows it replaced does not
    carry over; the engine's reveal of the cursor's row still follows in
    `WidgetSystems::Layout`.
-3. `place_file_picker_parts` runs when the root's area, order, look, or parts
-   changed. `layout::split_area` cuts the root's area into the first row after
-   the prompt's width in cells, the field's, and the rest, the list's, and
-   writes each part's `ComputedWidgetArea`, `UiArea::Fixed` through
-   `local_area`, and `UiOrder` one above the root's. Where the list's area goes
-   from empty to having cells, a picker placed after its rows or shown after
-   being hidden, it also puts the list's `ScrollOffset` back at the origin
-   through `apply_offset` and re-inserts the list's `ActiveDescendant`, which is
-   immutable, so it reads as changed: the engine reveals a cursor into a list
-   with no area and leaves the offset past it, and reveals again only when the
-   cursor changes.
+3. `place_file_picker_parts` runs when the root's area, look, or parts changed.
+   `layout::split_area` cuts the root's area into the first row after the
+   prompt's width in cells, the field's, and the rest, the list's, and writes
+   each part's `ComputedWidgetArea` and its `UiArea::Fixed` through
+   `local_area`. It writes no order: the parts are the root's children, so the
+   engine stacks them over it, and an app orders a picker with `ZIndex` or
+   `GlobalZIndex` on the root. A list given its area late is the engine's too:
+   its reveal of the cursor waits for an area with room, so a picker placed
+   after its rows opens at its top, and one hidden and shown again keeps the
+   offset it had.
 
 In `Update`, `style_file_pickers` in `WidgetSystems::Style` draws the root's
 `UiWidget`: the prompt as a `Paragraph` in the root's state style, focused when
@@ -204,9 +204,9 @@ one, and nothing at a root or the floor; `Enter` completes a directory or
 triggers `ValueChange<PathBuf>` on the root for a file; `Complete` replaces what
 follows the field's last separator with the cursor's entry, a separator after a
 directory; `ToggleHidden` flips `FilePickerLook::hidden`; `Close` triggers
-`ModalDismiss { entity: root }`; `Up`, `Down`, `PageUp` and `PageDown` step the
-cursor as the keys do. `Parent` and `Complete` write the field through
-`FieldText`, which ends its selection.
+`ModalDismiss` on the root with `DismissCause::Requested`; `Up`, `Down`,
+`PageUp` and `PageDown` step the cursor as the keys do. `Parent` and `Complete`
+write the field through `FieldText`, which ends its selection.
 
 A bracketed paste is the engine's: `text_input_paste` on the focused field.
 

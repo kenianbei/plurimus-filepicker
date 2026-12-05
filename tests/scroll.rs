@@ -4,17 +4,16 @@ mod support;
 
 use bevy_app::App;
 use bevy_ecs::entity::Entity;
+use bevy_ecs::hierarchy::ChildOf;
 use bevy_input::keyboard::Key;
 use plurimus_core::ratatui_core::layout::{Position, Rect};
+use plurimus_core::{Hidden, Propagate};
 use plurimus_filepicker::file_picker;
 use plurimus_ui::{ScrollOffset, UiArea};
 use support::{
     COLS, DEEP_FILES, ROWS, app, character, focus, list_of, press_key, row_texts, rows,
     spawn_picker, tall_scratch,
 };
-
-/// Where the engine's reveal leaves a list with no area: past its cursor.
-const UNPLACED_OFFSET: Position = Position::new(1, 2);
 
 /// A picker over `deep/` with the cursor on its last row, so the list is
 /// scrolled as far as it goes: the cursor opens on the row after `..`, and
@@ -83,7 +82,6 @@ fn a_picker_placed_late_opens_at_its_top() {
     app.update();
     app.update();
     let list = list_of(&app, picker);
-    assert_eq!(offset(&app, list), UNPLACED_OFFSET);
 
     app.world_mut()
         .entity_mut(picker)
@@ -93,4 +91,33 @@ fn a_picker_placed_late_opens_at_its_top() {
     assert_eq!(offset(&app, list), Position::ORIGIN);
     assert_eq!(top_rows(&app), ["../", "p00.txt"]);
     assert!(rows(&app)[2].starts_with("> p00.txt"), "{:?}", rows(&app));
+}
+
+/// Up from the last row, so the cursor sits inside the scrolled view: a
+/// reveal from the top would then land on another offset.
+const STEPS_BACK: usize = 2;
+
+#[test]
+fn a_picker_shown_again_keeps_its_scroll() {
+    let dir = tall_scratch();
+    let mut app = app();
+    let list = scrolled_picker(&mut app, &dir);
+    let picker = app.world().get::<ChildOf>(list).unwrap().parent();
+    for _ in 0..STEPS_BACK {
+        press_key(&mut app, Key::ArrowUp);
+    }
+    let scrolled = offset(&app, list);
+    assert_ne!(scrolled, Position::ORIGIN);
+
+    app.world_mut().entity_mut(picker).insert(Propagate(Hidden));
+    app.update();
+    assert!(!rows(&app).iter().any(|row| row.contains(".txt")));
+    app.world_mut()
+        .entity_mut(picker)
+        .remove::<Propagate<Hidden>>();
+    app.update();
+
+    assert_eq!(offset(&app, list), scrolled);
+    let cursor_row = format!("> p{:02}.txt", DEEP_FILES - 1 - STEPS_BACK);
+    assert!(rows(&app).iter().any(|row| row.starts_with(&cursor_row)));
 }
