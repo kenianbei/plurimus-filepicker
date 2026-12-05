@@ -6,6 +6,24 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** the crate requires plurimus 0.11, and an app moves to it with
+  the picker. An app left on 0.10 resolves two copies of plurimus, and the
+  picker's components do not match the app's. The requirements name the releases
+  the crate is tested against, bevy 0.20.1 among them, so an app resolves at
+  least those. Rust 1.97.1 is still enough.
+- The field and the list draw over the picker as its children, wherever the
+  picker sits in the entity tree, plurimus 0.11 having removed `UiOrder`. An app
+  that lifted a picker with `UiOrder` puts bevy's `ZIndex` or `GlobalZIndex` on
+  it, and its parts follow.
+- Escape's `ModalDismiss` carries `DismissCause::Requested`, so an app can tell
+  the picker closing itself from a press or a wheel tick outside it.
+  `examples/files.rs` now stays open on such a tick.
+- A picker shown after being hidden keeps the scroll it had, where the wheel
+  left it included. It was put back at its cursor before. One given its area
+  after its first frame still opens at its top with its cursor showing.
+
 ## [0.4.0] - 2026-11-09
 
 ### Added
