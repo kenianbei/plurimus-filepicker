@@ -4,6 +4,7 @@ mod support;
 
 use bevy_app::App;
 use bevy_ecs::entity::Entity;
+use bevy_ecs::hierarchy::ChildOf;
 use bevy_input::keyboard::Key;
 use plurimus_core::ratatui_core::layout::{Position, Rect};
 use plurimus_filepicker::file_picker;
@@ -89,4 +90,26 @@ fn a_picker_placed_late_opens_at_its_top() {
     assert_eq!(offset(&app, list), Position::ORIGIN);
     assert_eq!(top_rows(&app), ["../", "p00.txt"]);
     assert!(rows(&app)[2].starts_with("> p00.txt"), "{:?}", rows(&app));
+}
+
+#[test]
+fn a_picker_shown_again_keeps_its_scroll() {
+    let dir = tall_scratch();
+    let mut app = app();
+    let list = scrolled_picker(&mut app, &dir);
+    let picker = app.world().get::<ChildOf>(list).unwrap().parent();
+    press_key(&mut app, Key::ArrowUp);
+    press_key(&mut app, Key::ArrowUp);
+    let scrolled = offset(&app, list);
+    assert_ne!(scrolled, Position::ORIGIN);
+
+    for area in [Rect::ZERO, Rect::new(0, 0, COLS, ROWS)] {
+        app.world_mut()
+            .entity_mut(picker)
+            .insert(UiArea::Fixed(area));
+        app.update();
+    }
+
+    assert_eq!(offset(&app, list), scrolled);
+    assert!(rows(&app)[usize::from(ROWS) - 3].starts_with("> p09.txt"));
 }
