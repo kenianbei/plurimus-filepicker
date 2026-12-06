@@ -16,7 +16,7 @@ itself.
 ```toml
 [dependencies]
 plurimus = { version = "0.11", features = ["widgets"] }
-plurimus_filepicker = "0.5"
+plurimus_filepicker = "0.6"
 ```
 
 ```rust,ignore
@@ -28,9 +28,10 @@ Give the picker a `UiArea`, focus it, and observe `ValueChange<PathBuf>` on its
 entity to receive the chosen path. `cargo run --example files` opens one over
 the current directory in a modal pane.
 
-The picker is three entities. The one you spawn draws the prompt and places the
-other two, which it spawns in the next `PreUpdate` and names in
-`FilePickerParts`: the field, a plurimus `TextField` marked `FilePickerField`
+The picker is four entities. The one you spawn places the other three, which it
+spawns in the next `PreUpdate` and names in `FilePickerParts`: the prompt,
+marked `FilePickerPrompt` and drawn from `FilePickerLook::prompt` while it
+carries a `UiWidget`, the field, a plurimus `TextField` marked `FilePickerField`
 that holds focus, is the tab stop and publishes its caret to the terminal, and
 the list, a `ListBox` marked `FilePickerList`. Focus given to the picker lands
 on the field. To move the field, write a new `TextInput` to it; to open on a
@@ -45,6 +46,14 @@ list: the picker drops the caret move upstream's field makes for them. That
 field keeps Left, Right, Home and End for its caret, so Left and Right do not
 reach the picker there; rebind them in `FilePickerKeys` - Alt with Left or Right
 passes upstream's field except on macOS - or trigger `FilePickerCommand`.
+
+The picker places each part that carries a `UiArea` on its cells. To lay a part
+out by a `bevy_ui` node instead, remove its `UiArea`; its `ComputedWidgetArea`
+is then yours to keep, which plurimus's `bevy_ui` bridge does for upstream's
+text field. A host that draws the prompt as its own `Text` node from
+`FilePickerLook::prompt` needs no prompt width: a grid on the picker of `auto`
+and `1fr` columns, the prompt and the field on a one-rem row and the list
+spanning both beneath.
 
 | key                        | does                                         |
 | -------------------------- | -------------------------------------------- |
@@ -102,6 +111,7 @@ spawn.
 
 | plurimus_filepicker | plurimus | bevy |
 | ------------------- | -------- | ---- |
+| 0.6                 | 0.11     | 0.20 |
 | 0.5                 | 0.11     | 0.20 |
 | 0.4                 | 0.10     | 0.20 |
 | 0.3                 | 0.9      | 0.20 |

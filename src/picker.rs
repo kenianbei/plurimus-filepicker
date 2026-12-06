@@ -211,7 +211,7 @@ impl RowDecoration {
 
 /// A file picker opened on `base`, drawn like any other widget.
 ///
-/// Its field and list are children spawned in the next `PreUpdate` and
+/// Its prompt, field and list are children spawned in the next `PreUpdate` and
 /// named by [`FilePickerParts`]; focusing the picker lands on the field,
 /// which is the tab stop. `ListBoxCursor`, `ListBoxStripe` and
 /// `ListBoxSelectionMarker` put on the picker are copied onto the list when

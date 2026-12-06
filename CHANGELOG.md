@@ -4,6 +4,30 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- The prompt is its own entity, a child of the picker marked `FilePickerPrompt`
+  on the prompt's cells at the start of the first row. It draws
+  `FilePickerLook::prompt` in the picker's state style, focused while the field
+  is, for as long as it carries a `UiWidget` and has no `StylistDisabled`. A
+  host that draws the prompt some other way, such as a `bevy_ui` `Text` node,
+  removes the widget and reads the text from the look, which stays its only
+  home. The picker's own `UiWidget` now draws nothing.
+- The picker places only the parts that carry a `UiArea`. A host that lays a
+  part out by a `bevy_ui` node removes its `UiArea`, and the picker leaves that
+  part's `ComputedWidgetArea` to the host, which plurimus's `bevy_ui` bridge
+  keeps for upstream's text field. With the prompt drawn as the host's own
+  `Text`, a grid of `auto` and `1fr` columns lays the parts out with no prompt
+  width.
+
+### Changed
+
+- **Breaking:** `FilePickerParts` names the prompt as `prompt` and is
+  `#[non_exhaustive]`. Read its fields or destructure it with `..`. It can no
+  longer be built outside the crate, and a later part will not break it again.
+
 ## [0.5.0] - 2026-12-05
 
 ### Changed

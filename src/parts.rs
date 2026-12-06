@@ -4,7 +4,7 @@ use bevy_ecs::prelude::{
     Added, Changed, Commands, Component, Entity, Has, Or, Query, ResMut, With, Without,
 };
 use plurimus_core::ratatui_core::layout::{Rect, Size};
-use plurimus_core::{CameraViewports, ComputedUiCamera, UiArea, local_area};
+use plurimus_core::{CameraViewports, ComputedUiCamera, UiArea, UiWidget, local_area};
 use plurimus_ui::bevy_input_focus::tab_navigation::TabIndex;
 use plurimus_ui::bevy_input_focus::{FocusCause, InputFocus};
 use plurimus_ui::{ComputedWidgetArea, KeyBinding, PressFocusDisabled, ScrollArea};
@@ -17,9 +17,26 @@ use crate::keys::FilePickerKeys;
 use crate::layout::split_area;
 use crate::picker::{FilePicker, FilePickerLook};
 
-/// The picker's two children, spawned in the first `PreUpdate` after it.
+/// The picker's children, spawned in the first `PreUpdate` after it.
+///
+/// The picker places each part that carries a `UiArea` on its cells of the
+/// picker's area. A host that lays a part out by a `bevy_ui` node removes
+/// its `UiArea`, and the picker leaves that part alone: its
+/// `ComputedWidgetArea` is then the host's to keep, which plurimus's
+/// `bevy_ui` bridge does for upstream's text field. A host that draws the
+/// prompt as its own `Text` node, from [`FilePickerLook::prompt`], lays the
+/// parts out with no prompt width: a grid of `auto` and `1fr` columns, the
+/// prompt and the field on a one-rem row and the list spanning both beneath.
+///
+/// [`FilePickerLook::prompt`]: crate::FilePickerLook::prompt
 #[derive(Component, Debug, Clone, Copy)]
+#[non_exhaustive]
 pub struct FilePickerParts {
+    /// The prompt, drawn from [`FilePickerLook::prompt`] while it carries a
+    /// `UiWidget`.
+    ///
+    /// [`FilePickerLook::prompt`]: crate::FilePickerLook::prompt
+    pub prompt: Entity,
     /// The path field: a `TextField` the engine edits, which holds the
     /// picker's focus and is its tab stop.
     pub field: Entity,
@@ -34,7 +51,8 @@ pub struct FilePickerParts {
 /// input instead, in a window or on a plurimus node, by removing
 /// `TextField` and adding `bevy_ui_widgets::TextInput`: the picker then
 /// reads and writes the field's `EditableText`, which wins over its
-/// `TextInput` when both are there. That field takes Left, Right, Home and
+/// `TextInput` when both are there. Lay that field out by node as
+/// [`FilePickerParts`] says. That field takes Left, Right, Home and
 /// End for its caret, so the picker's Left and Right bindings do not reach
 /// the picker; a host rebinds them in [`FilePickerKeys`] or triggers
 /// [`FilePickerCommand`]. Its Up and Down stay the picker's list steps: the
@@ -45,16 +63,28 @@ pub struct FilePickerParts {
 #[derive(Component, Debug, Clone, Copy)]
 pub struct FilePickerField;
 
+/// Marks a picker's prompt.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct FilePickerPrompt;
+
 /// Marks a picker's list.
 #[derive(Component, Debug, Clone, Copy)]
 pub struct FilePickerList;
 
-/// Spawns the field and the list under a new picker.
+/// Spawns the prompt, the field and the list under a new picker.
 pub(crate) fn install_file_picker_parts(
     pickers: Query<(Entity, &FilePicker), Added<FilePicker>>,
     mut commands: Commands,
 ) {
     for (picker, state) in &pickers {
+        let prompt = commands
+            .spawn((
+                FilePickerPrompt,
+                UiWidget::default(),
+                UiArea::Fixed(Rect::ZERO),
+                ChildOf(picker),
+            ))
+            .id();
         let field = commands
             .spawn((
                 text_field(state.opened_on()),
@@ -77,9 +107,11 @@ pub(crate) fn install_file_picker_parts(
             ))
             .remove::<TabIndex>()
             .id();
-        commands
-            .entity(picker)
-            .insert(FilePickerParts { field, list });
+        commands.entity(picker).insert(FilePickerParts {
+            prompt,
+            field,
+            list,
+        });
     }
 }
 
@@ -95,7 +127,8 @@ type Pickers<'w, 's> = Query<
     With<FilePicker>,
 >;
 
-/// Places the field after the prompt on the first row and the list beneath.
+/// Places the prompt and the field after it on the first row and the list
+/// beneath.
 pub(crate) fn place_file_picker_parts(
     cameras: CameraViewports,
     pickers: Pickers,
@@ -108,8 +141,12 @@ pub(crate) fn place_file_picker_parts(
         }
         let viewport = cameras.of(camera.0);
         let prompt = u16::try_from(look.prompt.width()).unwrap_or(u16::MAX);
-        let (field, list) = split_area(picker_area.0, prompt);
-        for (part, rect) in [(pair.field, field), (pair.list, list)] {
+        let (prompt, field, list) = split_area(picker_area.0, prompt);
+        for (part, rect) in [
+            (pair.prompt, prompt),
+            (pair.field, field),
+            (pair.list, list),
+        ] {
             let Ok((mut area, mut computed)) = parts.get_mut(part) else {
                 continue;
             };
