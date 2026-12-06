@@ -13,8 +13,7 @@ use plurimus_widgets::{
 };
 
 use crate::field::reclaim_list_step;
-use crate::keys::FilePickerKeys;
-use crate::keys::file_picker_press;
+use crate::keys::{FilePickerKeys, file_picker_press};
 use crate::layout::split_area;
 use crate::picker::{FilePicker, FilePickerLook};
 

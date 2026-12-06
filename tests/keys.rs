@@ -12,6 +12,7 @@ use bevy_input::keyboard::Key;
 use plurimus_filepicker::{FilePicker, FilePickerAction, FilePickerLook};
 use plurimus_term::MouseButton;
 use plurimus_ui::bevy_input_focus::InputFocus;
+use plurimus_ui::bevy_input_focus::tab_navigation::TabIndex;
 use plurimus_ui::bevy_picking::events::PointerPress;
 use plurimus_ui::{
     DismissCause, InteractionDisabled, ModalDismiss, ModalOpen, PressFocusDisabled, ValueChange,
@@ -330,6 +331,18 @@ fn a_press_focus_disabled_ancestor_keeps_focus_off_the_field() {
 
     press_the_prompt(&mut app);
     assert_eq!(focused(&app), None);
+}
+
+#[test]
+fn a_picker_in_a_focusable_container_under_a_disabled_ancestor_still_focuses() {
+    let dir = scratch();
+    let mut app = logged_app();
+    let ancestor = app.world_mut().spawn(PressFocusDisabled).id();
+    let container = app.world_mut().spawn((TabIndex(0), ChildOf(ancestor))).id();
+    let entity = spawn_picker_with(&mut app, dir.path(), ChildOf(container));
+
+    press_the_prompt(&mut app);
+    assert_eq!(focused(&app), Some(field_of(&app, entity)));
 }
 
 #[test]

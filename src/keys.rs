@@ -6,6 +6,7 @@ use bevy_ecs::prelude::{Commands, Component, Entity, Has, On, Query, ResMut, Wit
 use bevy_ecs::system::SystemParam;
 use bevy_input::keyboard::KeyboardInput;
 use plurimus_term::HeldModifiers;
+use plurimus_ui::bevy_input_focus::tab_navigation::TabIndex;
 use plurimus_ui::bevy_input_focus::{FocusCause, FocusedInput, InputFocus};
 use plurimus_ui::bevy_picking::events::{PointerClick, PointerPress};
 use plurimus_ui::bevy_picking::pointer::PointerButton;
@@ -288,15 +289,15 @@ pub(crate) fn file_picker_key(
     }
 }
 
-/// A press on the picker or its list focuses the field, unless
-/// `PressFocusDisabled` is on the picker or an ancestor below the nearest
-/// `ModalOpen`, as the engine's own press walk reads it; a press on the field
-/// is the engine's.
+/// A press on the picker or its list focuses the field, unless the engine's
+/// own press walk from the picker would stop at a `PressFocusDisabled`
+/// before any `TabIndex` or `ModalOpen`; a press on the field is the
+/// engine's.
 pub(crate) fn file_picker_press(
     press: On<PointerPress>,
     pickers: Query<&FilePickerParts>,
     parents: Query<&ChildOf>,
-    stops: Query<(Has<PressFocusDisabled>, Has<ModalOpen>)>,
+    stops: Query<(Has<PressFocusDisabled>, Has<TabIndex>, Has<ModalOpen>)>,
     mut focus: ResMut<InputFocus>,
 ) {
     // Observed on the picker and on its list, whose parent is the picker.
@@ -313,8 +314,8 @@ pub(crate) fn file_picker_press(
     let is_refused = std::iter::once(picker)
         .chain(parents.iter_ancestors(picker))
         .map(|entity| stops.get(entity).unwrap_or_default())
-        .find(|&(is_disabled, is_modal)| is_disabled || is_modal)
-        .is_some_and(|(is_disabled, _)| is_disabled);
+        .find(|&(is_disabled, is_focusable, is_modal)| is_disabled || is_focusable || is_modal)
+        .is_some_and(|(is_disabled, ..)| is_disabled);
     if !is_refused {
         focus.set(parts.field, FocusCause::Pressed);
     }
