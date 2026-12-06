@@ -8,7 +8,7 @@ use bevy_ecs::query::QueryData;
 use bevy_ecs::system::SystemParam;
 use plurimus_core::ratatui_core::layout::Position;
 use plurimus_core::ratatui_core::style::{Modifier, Style};
-use plurimus_core::ratatui_core::text::Span;
+use plurimus_core::ratatui_core::text::{Line, Span};
 use plurimus_core::{Hidden, Propagate};
 use plurimus_ui::{ScrollOffset, UiStyle, ValueChange, apply_offset};
 use plurimus_widgets::{ActiveDescendant, ListItemTrailing, list_item};
@@ -284,7 +284,7 @@ fn spawn_listing(
     let typed = typed_name(filter, look, &listing.entries);
     let mut cursor = spawn_rows(commands, list, ranked, built.lit.0);
     if let Some(name) = typed {
-        cursor.get_or_insert(spawn_typed_row(commands, list, name, look));
+        cursor.get_or_insert(spawn_typed_row(commands, list, name, &look.new_badge));
     }
     cursor
 }
@@ -345,9 +345,9 @@ fn spawn_typed_row(
     commands: &mut Commands,
     list: Entity,
     name: String,
-    look: &FilePickerLook,
+    badge: &Line<'static>,
 ) -> Entity {
-    let badge = ListItemTrailing(look.new_badge.clone());
+    let badge = ListItemTrailing(badge.clone());
     let label = list_item(name.clone());
     let entry = Entry {
         name,

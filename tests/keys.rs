@@ -563,16 +563,15 @@ fn a_typed_name_survives_the_extension_filter() {
 #[test]
 fn the_typed_row_carries_the_looks_badge_and_follows_a_reworded_look() {
     let dir = scratch();
-    let mut app = logged_app();
-    let entity = spawn_picker(&mut app, dir.path());
+    let mut app = support::app();
     let look = FilePickerLook::default().with_accepts_new(true);
-    let worded = |badge: &'static str| look.clone().with_new_badge(badge);
-    app.world_mut().entity_mut(entity).insert(worded("neu"));
-    app.update();
+    let entity = spawn_picker_with(&mut app, dir.path(), look.clone().with_new_badge("neu"));
     type_text(&mut app, "notes");
     assert!(rows(&app)[1].ends_with("neu"), "{:?}", rows(&app));
 
-    app.world_mut().entity_mut(entity).insert(worded("nuevo"));
+    app.world_mut()
+        .entity_mut(entity)
+        .insert(look.with_new_badge("nuevo"));
     app.update();
     assert!(rows(&app)[1].ends_with("nuevo"), "{:?}", rows(&app));
 }
