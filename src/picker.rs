@@ -8,10 +8,12 @@ use plurimus_ui::{ComputedWidgetArea, Hovered, StylistCache};
 use plurimus_widgets::TextInputKeys;
 
 use crate::keys::FilePickerKeys;
-use crate::listing::{BuiltRows, Listing};
+use crate::listing::{BuiltRows, DIM, Listing};
 use crate::path::{field_directory, or_current, split_at_separator};
 
 const DEFAULT_PROMPT: &str = "> ";
+const NO_MATCH: &str = "no match";
+const NEW_BADGE: &str = "new";
 
 /// A path field over a filtered listing of the directory it names.
 ///
@@ -104,6 +106,10 @@ pub struct FilePickerLook {
     pub hidden: bool,
     /// Drawn before the field's text.
     pub prompt: Line<'static>,
+    /// Drawn as given over the list's area while it has no rows.
+    pub no_match: Line<'static>,
+    /// Drawn as given at the end of the typed name's row.
+    pub new_badge: Line<'static>,
     /// Offer the filter as a new file name when no entry has it exactly.
     pub accepts_new: bool,
     /// List only files with one of these extensions, compared without
@@ -123,6 +129,20 @@ impl FilePickerLook {
     #[must_use]
     pub fn with_prompt(mut self, prompt: impl Into<Line<'static>>) -> Self {
         self.prompt = prompt.into();
+        self
+    }
+
+    /// With these words over an empty list.
+    #[must_use]
+    pub fn with_no_match(mut self, no_match: impl Into<Line<'static>>) -> Self {
+        self.no_match = no_match.into();
+        self
+    }
+
+    /// With this badge on the typed name's row.
+    #[must_use]
+    pub fn with_new_badge(mut self, new_badge: impl Into<Line<'static>>) -> Self {
+        self.new_badge = new_badge.into();
         self
     }
 
@@ -149,6 +169,8 @@ impl Default for FilePickerLook {
         Self {
             hidden: false,
             prompt: Line::from(DEFAULT_PROMPT),
+            no_match: Line::styled(NO_MATCH, DIM),
+            new_badge: Line::styled(NEW_BADGE, DIM),
             accepts_new: false,
             extensions: Vec::new(),
         }

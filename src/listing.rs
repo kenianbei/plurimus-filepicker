@@ -8,7 +8,7 @@ use bevy_ecs::query::QueryData;
 use bevy_ecs::system::SystemParam;
 use plurimus_core::ratatui_core::layout::Position;
 use plurimus_core::ratatui_core::style::{Modifier, Style};
-use plurimus_core::ratatui_core::text::{Line, Span};
+use plurimus_core::ratatui_core::text::Span;
 use plurimus_core::{Hidden, Propagate};
 use plurimus_ui::{ScrollOffset, UiStyle, ValueChange, apply_offset};
 use plurimus_widgets::{ActiveDescendant, ListItemTrailing, list_item};
@@ -25,7 +25,6 @@ use crate::source::{DirectorySource, DiskSource, FilePickerSource};
 
 const HIDDEN_PREFIX: char = '.';
 const PARENT: &str = "..";
-const NEW_BADGE: &str = "new";
 pub(crate) const DIM: Style = Style::new().add_modifier(Modifier::DIM);
 const UNDECORATED: RowDecoration = RowDecoration {
     trailing: None,
@@ -285,7 +284,7 @@ fn spawn_listing(
     let typed = typed_name(filter, look, &listing.entries);
     let mut cursor = spawn_rows(commands, list, ranked, built.lit.0);
     if let Some(name) = typed {
-        cursor.get_or_insert(spawn_typed_row(commands, list, name));
+        cursor.get_or_insert(spawn_typed_row(commands, list, name, look));
     }
     cursor
 }
@@ -342,8 +341,13 @@ fn typed_name(
 
 /// The filter itself as a file to create, after the entries so the cursor
 /// still opens on the best existing match.
-fn spawn_typed_row(commands: &mut Commands, list: Entity, name: String) -> Entity {
-    let badge = ListItemTrailing(Line::styled(NEW_BADGE, DIM));
+fn spawn_typed_row(
+    commands: &mut Commands,
+    list: Entity,
+    name: String,
+    look: &FilePickerLook,
+) -> Entity {
+    let badge = ListItemTrailing(look.new_badge.clone());
     let label = list_item(name.clone());
     let entry = Entry {
         name,
