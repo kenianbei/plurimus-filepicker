@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `FilePickerLook::no_match` and `FilePickerLook::new_badge`, set with
+  `with_no_match` and `with_new_badge`, word the line drawn over an empty list
+  and the badge on the typed name's row. Each is drawn as given; the defaults
+  are "no match" and "new" in `DIM`, as before. An app in another language words
+  both as it builds the look, beside `with_prompt`.
+
+### Changed
+
+- The placeholder draws `FilePickerLook::no_match` and is redrawn whenever the
+  look changes. A `UiWidget` a host put on the placeholder in place of the
+  picker's is overwritten on the first frame and on every look change, such as
+  toggling hidden entries. Word it through `with_no_match`, or remove its
+  `UiWidget` or add `StylistDisabled` to draw it yourself.
+
 ## [0.6.0] - 2026-12-05
 
 ### Added

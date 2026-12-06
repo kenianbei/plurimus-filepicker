@@ -81,19 +81,22 @@ A picker is five entities and rows the crate respawns:
   names a file rather than `.` or `..` is a typed name, the one listed extension
   appended when `extensions` has exactly one and the filter has none. With no
   entry read of that exact name, one more row follows the matches: the typed
-  name as an `Entry` that is not a directory, badged `new` through
+  name as an `Entry` that is not a directory, badged with
+  `FilePickerLook::new_badge`, "new" in `DIM` by default, through
   `ListItemTrailing`, so `Enter` and `Complete` treat it as any file. A file's
   row carries its decoration's trailing line as `ListItemTrailing` and its
   style, over the hidden dim, as `UiStyle`. A listing with nothing left has no
   rows and no cursor.
 - **The placeholder**, the last child spawned, so stacked over the list: the
-  public marker `FilePickerPlaceholder`, a `UiWidget` drawing "no match" as a
-  `DIM` line, a `UiArea::Fixed` and `Propagate(Hidden)`, and no `Hovered`, so
-  the engine never picks it: a press over it is the list's. It is shown, by
-  removing `Propagate(Hidden)`, only while the list has no rows. Its `DIM`
-  patches the list's style on the cells it draws, since widgets draw into one
-  buffer in stack order. A host that words or draws it otherwise removes its
-  `UiWidget`.
+  public marker `FilePickerPlaceholder`, a `UiWidget`, a `UiArea::Fixed` and
+  `Propagate(Hidden)`, and no `Hovered`, so the engine never picks it: a press
+  over it is the list's. Its text is `FilePickerLook::no_match` on the root,
+  drawn as given, "no match" in `DIM` by default; the entity holds no copy. It
+  is shown, by removing `Propagate(Hidden)`, only while the list has no rows.
+  The line's style patches the list's on the cells it draws, since widgets draw
+  into one buffer in stack order. A host that draws it otherwise removes its
+  `UiWidget`, or exempts it with `StylistDisabled`; a `UiWidget` merely replaced
+  is drawn over at the next look change.
 
 ## Path model
 
@@ -205,8 +208,13 @@ part's `UiWidget`, reached through `FilePickerParts::prompt`: the prompt as a
 no `UiWidget` or with `StylistDisabled` is skipped before the gate, which is the
 root's `StylistCache::redraws` with no value bits, redrawing on a changed theme
 or look; a `UiWidget` given back to the prompt draws at the next such change.
-The field row's text, selection and caret are the engine's `TextField` on the
-field, in the field's own state style.
+`word_placeholders`, in the same set, draws the placeholder part's `UiWidget`,
+reached through `FilePickerParts::placeholder`: `FilePickerLook::no_match` as a
+`Paragraph`, with no state style, on a root whose look changed or whose parts
+were just inserted, the latter for a root whose look change it ran before the
+parts existed. A placeholder with no `UiWidget` or with `StylistDisabled` is
+skipped. The field row's text, selection and caret are the engine's `TextField`
+on the field, in the field's own state style.
 
 ## Matching
 
