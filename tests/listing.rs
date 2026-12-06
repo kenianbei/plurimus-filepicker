@@ -282,6 +282,27 @@ fn the_field_follows_the_prompts_width() {
 }
 
 #[test]
+fn a_part_without_a_ui_area_is_the_hosts() {
+    let dir = scratch();
+    let mut app = app();
+    let entity = spawn_picker(&mut app, dir.path());
+    let list = list_of(&app, entity);
+    let hosts = ComputedWidgetArea(Rect::new(1, 1, 3, 3));
+    app.world_mut()
+        .entity_mut(list)
+        .remove::<UiArea>()
+        .insert(hosts);
+
+    app.world_mut()
+        .entity_mut(entity)
+        .insert(FilePickerLook::default().with_prompt("abc> "));
+    app.update();
+
+    assert!(app.world().get::<UiArea>(list).is_none());
+    assert_eq!(app.world().get::<ComputedWidgetArea>(list), Some(&hosts));
+}
+
+#[test]
 fn a_prompt_without_its_widget_leaves_the_row_to_the_field() {
     let dir = scratch();
     let mut app = app();

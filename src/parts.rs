@@ -18,6 +18,12 @@ use crate::layout::split_area;
 use crate::picker::{FilePicker, FilePickerLook};
 
 /// The picker's children, spawned in the first `PreUpdate` after it.
+///
+/// The picker places each part that carries a `UiArea` on its cells of the
+/// picker's area. A host that lays a part out by a `bevy_ui` node removes its
+/// `UiArea`, and the picker leaves that part alone; a grid of `auto` and
+/// `1fr` columns, with the prompt and the field on a one-rem row and the
+/// list spanning both beneath, needs no prompt width.
 #[derive(Component, Debug, Clone, Copy)]
 #[non_exhaustive]
 pub struct FilePickerParts {
@@ -40,7 +46,8 @@ pub struct FilePickerParts {
 /// input instead, in a window or on a plurimus node, by removing
 /// `TextField` and adding `bevy_ui_widgets::TextInput`: the picker then
 /// reads and writes the field's `EditableText`, which wins over its
-/// `TextInput` when both are there. That field takes Left, Right, Home and
+/// `TextInput` when both are there. Lay that field out by node as
+/// [`FilePickerParts`] says. That field takes Left, Right, Home and
 /// End for its caret, so the picker's Left and Right bindings do not reach
 /// the picker; a host rebinds them in [`FilePickerKeys`] or triggers
 /// [`FilePickerCommand`]. Its Up and Down stay the picker's list steps: the
