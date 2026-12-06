@@ -9,7 +9,7 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::{ChildOf, Children};
 use bevy_ecs::prelude::{On, Query, ResMut, Resource, With};
 use bevy_input::keyboard::Key;
-use plurimus_filepicker::{FilePicker, FilePickerAction, FilePickerLook};
+use plurimus_filepicker::{FilePicker, FilePickerAction, FilePickerFloor, FilePickerLook};
 use plurimus_term::MouseButton;
 use plurimus_ui::bevy_input_focus::InputFocus;
 use plurimus_ui::bevy_input_focus::tab_navigation::TabIndex;
@@ -632,6 +632,25 @@ fn two_parents_in_one_frame_stop_at_the_root() {
     }
     press_keys_in_one_frame(&mut app, &[Key::ArrowLeft, Key::ArrowLeft]);
     assert_eq!(path(&app, entity), "../".repeat(depth));
+}
+
+#[test]
+fn keys_with_nothing_to_do_leave_the_picker() {
+    let dir = scratch();
+    let mut app = logged_app();
+    let parent = listening_parent(&mut app);
+    let floor = FilePickerFloor(Some(dir.path().to_owned()));
+    let entity = spawn_picker_with(&mut app, dir.path(), (ChildOf(parent), floor));
+
+    press_key(&mut app, Key::ArrowLeft);
+    type_text(&mut app, "plan");
+    press_key(&mut app, Key::Tab);
+    press_key(&mut app, Key::Enter);
+
+    let heard = &app.world().resource::<Heard>().0;
+    assert_eq!(heard, &[Key::ArrowLeft, Key::Tab, Key::Enter]);
+    assert_eq!(path(&app, entity), "plan");
+    assert_eq!(chosen(&app), []);
 }
 
 #[test]
