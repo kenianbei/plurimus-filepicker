@@ -19,8 +19,8 @@ use plurimus_ui::{
 };
 use support::{
     Heard, character, click, click_button, command, cursor, directory, field_of, focused, list_of,
-    listening_parent, path, press_key, press_key_with_ctrl, repeat_key, row_texts, rows, scratch,
-    set_path, spawn_picker, spawn_picker_with, type_text,
+    listening_parent, path, press_key, press_key_with_ctrl, press_keys_in_one_frame, repeat_key,
+    row_texts, rows, scratch, set_path, spawn_picker, spawn_picker_with, type_text,
 };
 
 #[derive(Resource, Default)]
@@ -584,4 +584,65 @@ fn a_name_kept_off_the_list_is_not_offered_as_new() {
 
     set_path(&mut app, entity, "..");
     assert!(!has_new(&app), "not a file name");
+}
+
+#[test]
+fn a_filter_and_enter_in_one_frame_choose_the_filtered_row() {
+    let dir = scratch();
+    let mut app = logged_app();
+    let entity = spawn_picker(&mut app, dir.path());
+
+    press_keys_in_one_frame(&mut app, &[character('a'), Key::Enter]);
+    assert_eq!(chosen(&app), [(entity, dir.path().join("a.txt"))]);
+}
+
+#[test]
+fn a_filter_and_down_in_one_frame_keep_the_step() {
+    let dir = scratch();
+    let mut app = logged_app();
+    let entity = spawn_picker(&mut app, dir.path());
+    let list = list_of(&app, entity);
+
+    press_keys_in_one_frame(
+        &mut app,
+        &[
+            character('t'),
+            character('x'),
+            character('t'),
+            Key::ArrowDown,
+        ],
+    );
+    let children = app.world().get::<Children>(list).unwrap().to_vec();
+    assert_eq!(row_texts(&app), ["a.txt", "b.txt"]);
+    assert_eq!(cursor(&app, list), Some(children[1]));
+}
+
+#[test]
+fn two_parents_in_one_frame_stop_at_the_root() {
+    let mut app = logged_app();
+    let entity = spawn_picker(&mut app, Path::new("."));
+    let depth = std::env::current_dir()
+        .expect("a working directory")
+        .components()
+        .count()
+        .saturating_sub(1);
+
+    for _ in 1..depth {
+        press_key(&mut app, Key::ArrowLeft);
+    }
+    press_keys_in_one_frame(&mut app, &[Key::ArrowLeft, Key::ArrowLeft]);
+    assert_eq!(path(&app, entity), "../".repeat(depth));
+}
+
+#[test]
+fn keys_that_act_stay_in_the_picker() {
+    let dir = scratch();
+    let mut app = logged_app();
+    let parent = listening_parent(&mut app);
+    spawn_picker_with(&mut app, dir.path(), ChildOf(parent));
+
+    press_key(&mut app, Key::Tab);
+    press_key(&mut app, Key::ArrowLeft);
+    press_key(&mut app, Key::Enter);
+    assert_eq!(app.world().resource::<Heard>().0, []);
 }

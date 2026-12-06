@@ -220,6 +220,19 @@ pub fn repeat_key(app: &mut App, key: Key) {
     press_and_release(app, key, true);
 }
 
+/// Presses and releases each key in turn, all landing in one frame, as a
+/// fast typist or a macro can.
+pub fn press_keys_in_one_frame(app: &mut App, keys: &[Key]) {
+    for key in keys {
+        for state in [ButtonState::Pressed, ButtonState::Released] {
+            app.world_mut()
+                .run_system_cached_with(inject, Report::Key(key.clone(), state, false))
+                .expect("the sink runs against TermPlugin's resources");
+        }
+    }
+    app.update();
+}
+
 pub fn type_text(app: &mut App, text: &str) {
     for c in text.chars() {
         press_key(app, character(c));

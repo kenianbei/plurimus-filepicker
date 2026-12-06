@@ -17,7 +17,7 @@ use plurimus_ui::{
 use plurimus_widgets::ActiveDescendant;
 
 use crate::field::FieldText;
-use crate::listing::{Entry, Listing};
+use crate::listing::{Entry, Listing, refresh_picker};
 use crate::parts::{FilePickerList, FilePickerParts};
 use crate::path::{directory_text, normalize, split_at_separator};
 use crate::picker::{FilePicker, FilePickerLook};
@@ -107,6 +107,9 @@ pub struct FilePickerCommand {
 
 pub(crate) fn apply_file_picker_command(command: On<FilePickerCommand>, mut access: PickerAccess) {
     access.apply(command.entity, command.action);
+    access
+        .commands
+        .run_system_cached_with(refresh_picker, command.entity);
 }
 
 /// Everything an action reads or writes on a picker.

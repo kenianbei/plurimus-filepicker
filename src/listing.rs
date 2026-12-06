@@ -3,11 +3,13 @@ use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 
 use bevy_ecs::change_detection::DetectChanges;
 use bevy_ecs::hierarchy::{ChildOf, Children};
-use bevy_ecs::prelude::{Commands, Component, Entity, Query, Ref};
+use bevy_ecs::prelude::{Commands, Component, Entity, In, On, Query, Ref, With};
+use bevy_ecs::query::QueryData;
+use bevy_ecs::system::SystemParam;
 use plurimus_core::ratatui_core::layout::Position;
 use plurimus_core::ratatui_core::style::{Modifier, Style};
 use plurimus_core::ratatui_core::text::{Line, Span};
-use plurimus_ui::{ScrollOffset, UiStyle, apply_offset};
+use plurimus_ui::{ScrollOffset, UiStyle, ValueChange, apply_offset};
 use plurimus_widgets::{ActiveDescendant, ListItemTrailing, list_item};
 
 use crate::field::FieldText;
@@ -54,70 +56,178 @@ pub(crate) struct Listing {
     pub entries: Vec<(Entry, RowDecoration)>,
     /// The directory is neither a root nor the floor.
     pub has_parent: bool,
+    /// Bumped on every change to the entries or `has_parent`.
+    generation: u64,
 }
 
-/// The filter the rows were last built for.
+/// What the rows were last built from; `None` before the first build.
 #[derive(Component, Debug, Default)]
-pub(crate) struct BuiltRows {
+pub(crate) struct BuiltRows(Option<BuiltFrom>);
+
+#[derive(Debug)]
+struct BuiltFrom {
+    generation: u64,
     filter: String,
+    look: FilePickerLook,
+    lit: FilePickerMatchStyle,
 }
 
-/// Reads the directory from the picker's source, or the disk, whenever the
-/// field names a new one, clamping the field to the floor first. The floor
-/// resolves against the base the way the field does, so a relative floor
-/// means what a relative field means.
+#[derive(QueryData)]
+#[query_data(mutable)]
+struct PickerRows {
+    picker: &'static FilePicker,
+    parts: &'static FilePickerParts,
+    floor: &'static FilePickerFloor,
+    decorator: Option<&'static FilePickerDecorator>,
+    source: Option<&'static FilePickerSource>,
+    look: &'static FilePickerLook,
+    lit: &'static FilePickerMatchStyle,
+    listing: &'static mut Listing,
+    built: &'static mut BuiltRows,
+}
+
+/// Everything relisting a picker and rebuilding its rows reads or writes.
+#[derive(SystemParam)]
+pub(crate) struct Refresh<'w, 's> {
+    pickers: Query<'w, 's, PickerRows>,
+    fields: FieldText<'w, 's>,
+    rows: Query<'w, 's, &'static Children>,
+    offsets: Query<'w, 's, &'static mut ScrollOffset>,
+    commands: Commands<'w, 's>,
+}
+
+/// Relists `picker` and rebuilds its rows now, so a key later in the same
+/// frame sees what an edit left.
+pub(crate) fn refresh_picker(In(picker): In<Entity>, mut refresh: Refresh) {
+    refresh.relist_picker(picker, false);
+    refresh.rebuild_picker_rows(picker);
+}
+
+/// Refreshes the picker whose field the engine edited.
+pub(crate) fn refresh_on_edit(
+    change: On<ValueChange<String>>,
+    parents: Query<&ChildOf>,
+    mut commands: Commands,
+) {
+    if let Ok(child_of) = parents.get(change.source) {
+        commands.run_system_cached_with(refresh_picker, child_of.parent());
+    }
+}
+
+/// Relists each picker whose field, floor, decorator or source changed.
 pub(crate) fn relist(
-    mut pickers: Query<(
-        &FilePicker,
+    changes: Query<(
+        Entity,
         &FilePickerParts,
         Ref<FilePickerFloor>,
         Option<Ref<FilePickerDecorator>>,
         Option<Ref<FilePickerSource>>,
-        &mut Listing,
     )>,
-    mut fields: FieldText,
+    mut refresh: Refresh,
 ) {
-    for (picker, parts, floor, decorator, source, mut listing) in &mut pickers {
-        let floor_changed = floor.is_changed();
+    for (picker, parts, floor, decorator, source) in &changes {
         let is_reread = decorator.as_ref().is_some_and(DetectChanges::is_changed)
             || source.as_ref().is_some_and(DetectChanges::is_changed);
-        if !fields.is_changed(parts.field) && !floor_changed && !is_reread {
+        if !refresh.fields.is_changed(parts.field) && !floor.is_changed() && !is_reread {
             continue;
         }
-        if is_reread {
-            listing.directory = None;
+        if is_reread && let Ok(mut rows) = refresh.pickers.get_mut(picker) {
+            rows.listing.directory = None;
         }
-        let floor = floor
-            .0
-            .as_deref()
-            .map(|floor| resolve(floor, picker.base()));
-        let Some(mut directory) = fields
-            .value(parts.field)
-            .map(|text| picker.resolved_directory(&text))
+        refresh.relist_picker(picker, floor.is_changed());
+    }
+}
+
+/// Rebuilds every picker's rows that are stale.
+pub(crate) fn rebuild_rows(pickers: Query<Entity, With<BuiltRows>>, mut refresh: Refresh) {
+    for picker in &pickers {
+        refresh.rebuild_picker_rows(picker);
+    }
+}
+
+impl Refresh<'_, '_> {
+    /// Reads the directory from the picker's source, or the disk, when the
+    /// field names a new one, clamping the field to the floor first. The
+    /// floor resolves against the base the way the field does, so a relative
+    /// floor means what a relative field means.
+    fn relist_picker(&mut self, picker: Entity, floor_changed: bool) {
+        let Ok(mut rows) = self.pickers.get_mut(picker) else {
+            return;
+        };
+        let field = rows.parts.field;
+        let base = rows.picker.base();
+        let floor = rows.floor.0.as_deref().map(|floor| resolve(floor, base));
+        let Some(mut directory) = self
+            .fields
+            .value(field)
+            .map(|text| rows.picker.resolved_directory(&text))
         else {
-            continue;
+            return;
         };
         if let Some(floor) = &floor
             && !directory.starts_with(floor)
         {
-            fields.set(parts.field, directory_text(floor, picker.base()));
+            self.fields.set(field, directory_text(floor, base));
             directory.clone_from(floor);
         }
-        let is_read = listing.directory.as_ref() == Some(&directory);
+        let is_read = rows.listing.directory.as_ref() == Some(&directory);
         if is_read && !floor_changed {
-            continue;
+            return;
         }
-        let source: &dyn DirectorySource =
-            source.as_deref().map_or(&DiskSource, |source| &*source.0);
+        let source: &dyn DirectorySource = rows.source.map_or(&DiskSource, |source| &*source.0);
         let is_climbable =
             floor.as_ref() != Some(&directory) && has_parent(&directory, source.current_dir());
+        let listing = &mut *rows.listing;
         if listing.has_parent != is_climbable {
             listing.has_parent = is_climbable;
+            listing.generation += 1;
         }
         if !is_read {
-            listing.entries =
-                read_entries(source, &or_current(directory.clone()), decorator.as_deref());
+            listing.entries = read_entries(source, &or_current(directory.clone()), rows.decorator);
             listing.directory = Some(directory);
+            listing.generation += 1;
+        }
+    }
+
+    /// Respawns the list's rows when the listing, look, match style or filter
+    /// differs from what they were built from, `..` ahead of the entries when
+    /// the directory has a parent, the cursor on the first row that is not
+    /// `..` and the list scrolled to its top.
+    fn rebuild_picker_rows(&mut self, picker: Entity) {
+        let Ok(mut rows) = self.pickers.get_mut(picker) else {
+            return;
+        };
+        let Some(text) = self.fields.value(rows.parts.field) else {
+            return;
+        };
+        let filter = FilePicker::filter(&text);
+        let is_built = rows.built.0.as_ref().is_some_and(|built| {
+            built.generation == rows.listing.generation
+                && built.filter == filter
+                && built.look == *rows.look
+                && built.lit == *rows.lit
+        });
+        if is_built {
+            return;
+        }
+        let built = BuiltFrom {
+            generation: rows.listing.generation,
+            filter: filter.to_owned(),
+            look: rows.look.clone(),
+            lit: *rows.lit,
+        };
+        let list = rows.parts.list;
+        // Last child first: each despawn then pops the end of `Children`
+        // instead of shifting everything after it.
+        let old_rows = self.rows.get(list).map(|rows| rows.iter().rev());
+        for &row in old_rows.into_iter().flatten() {
+            self.commands.entity(row).despawn();
+        }
+        let cursor = spawn_listing(&mut self.commands, list, &rows.listing, &built);
+        rows.built.0 = Some(built);
+        self.commands.entity(list).insert(ActiveDescendant(cursor));
+        if let Ok(mut offset) = self.offsets.get_mut(list) {
+            apply_offset(list, Position::ORIGIN, &mut offset, &mut self.commands);
         }
     }
 }
@@ -147,61 +257,31 @@ fn read_entries(
     entries
 }
 
-/// Respawns the list's rows from the listing and the filter whenever either
-/// changed, `..` ahead of the entries when the directory has a parent, the
-/// cursor on the first row that is not `..` and the list scrolled to its top.
-pub(crate) fn rebuild_rows(
-    mut pickers: Query<(
-        Ref<Listing>,
-        Ref<FilePickerLook>,
-        Ref<FilePickerMatchStyle>,
-        &FilePickerParts,
-        &mut BuiltRows,
-    )>,
-    fields: FieldText,
-    rows: Query<&Children>,
-    mut offsets: Query<&mut ScrollOffset>,
-    mut commands: Commands,
-) {
-    for (listing, look, lit, parts, mut built) in &mut pickers {
-        let Some(text) = fields.value(parts.field) else {
-            continue;
+/// Spawns the rows for `listing` as `built` says, answering the cursor's row.
+fn spawn_listing(
+    commands: &mut Commands,
+    list: Entity,
+    listing: &Listing,
+    built: &BuiltFrom,
+) -> Option<Entity> {
+    let (filter, look) = (built.filter.as_str(), &built.look);
+    let parent = listing.has_parent.then(|| {
+        let entry = Entry {
+            name: PARENT.to_owned(),
+            is_dir: true,
         };
-        let list = parts.list;
-        let filter = FilePicker::filter(&text);
-        let is_stale =
-            listing.is_changed() || look.is_changed() || lit.is_changed() || built.filter != filter;
-        if !is_stale {
-            continue;
-        }
-        filter.clone_into(&mut built.filter);
-        // Last child first: each despawn then pops the end of `Children`
-        // instead of shifting everything after it.
-        let old_rows = rows.get(list).map(|rows| rows.iter().rev());
-        for &row in old_rows.into_iter().flatten() {
-            commands.entity(row).despawn();
-        }
-        let parent = listing.has_parent.then(|| {
-            let entry = Entry {
-                name: PARENT.to_owned(),
-                is_dir: true,
-            };
-            (entry, UNDECORATED)
-        });
-        let ranked = ranked(parent.iter().chain(&listing.entries), filter, &look);
-        let typed = typed_name(filter, &look, &listing.entries);
-        let mut cursor = spawn_rows(&mut commands, list, ranked, lit.0);
-        if let Some(name) = typed {
-            cursor.get_or_insert(spawn_typed_row(&mut commands, list, name));
-        }
-        if cursor.is_none() {
-            commands.spawn((list_item(NO_MATCH), UiStyle(DIM), ChildOf(list)));
-        }
-        commands.entity(list).insert(ActiveDescendant(cursor));
-        if let Ok(mut offset) = offsets.get_mut(list) {
-            apply_offset(list, Position::ORIGIN, &mut offset, &mut commands);
-        }
+        (entry, UNDECORATED)
+    });
+    let ranked = ranked(parent.iter().chain(&listing.entries), filter, look);
+    let typed = typed_name(filter, look, &listing.entries);
+    let mut cursor = spawn_rows(commands, list, ranked, built.lit.0);
+    if let Some(name) = typed {
+        cursor.get_or_insert(spawn_typed_row(commands, list, name));
     }
+    if cursor.is_none() {
+        commands.spawn((list_item(NO_MATCH), UiStyle(DIM), ChildOf(list)));
+    }
+    cursor
 }
 
 fn spawn_rows(
