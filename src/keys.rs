@@ -17,7 +17,7 @@ use plurimus_ui::{
 use plurimus_widgets::ActiveDescendant;
 
 use crate::field::FieldText;
-use crate::listing::{Entry, Listing};
+use crate::listing::{Entry, Listing, refresh_picker};
 use crate::parts::{FilePickerList, FilePickerParts};
 use crate::path::{directory_text, normalize, split_at_separator};
 use crate::picker::{FilePicker, FilePickerLook};
@@ -30,11 +30,13 @@ const DOUBLE_CLICK: u8 = 2;
 #[non_exhaustive]
 pub enum FilePickerAction {
     /// The field becomes the parent of the listed directory, filter cleared;
-    /// nothing at a root or at the floor.
+    /// nothing at a root or at the floor, where its key bubbles on.
     Parent,
-    /// Descends into the cursor's directory, or chooses the cursor's file.
+    /// Descends into the cursor's directory, or chooses the cursor's file;
+    /// with no entry under the cursor, nothing, and its key bubbles on.
     Enter,
-    /// The field becomes the cursor's entry, a directory gaining its `/`.
+    /// The field becomes the cursor's entry, a directory gaining its `/`;
+    /// with no entry under the cursor, nothing, and its key bubbles on.
     Complete,
     /// Flips whether dot-entries are listed.
     ToggleHidden,
@@ -57,6 +59,14 @@ impl FilePickerAction {
     pub(crate) const fn is_list_step(self) -> bool {
         matches!(self, Self::Up | Self::Down | Self::PageUp | Self::PageDown)
     }
+
+    /// Whether the action can change the field or the look, and so the rows.
+    const fn edits_listing(self) -> bool {
+        matches!(
+            self,
+            Self::Parent | Self::Enter | Self::Complete | Self::ToggleHidden
+        )
+    }
 }
 
 /// The picker's key bindings, scanned first to last.
@@ -65,9 +75,12 @@ impl FilePickerAction {
 /// its turn first with the picker's `TextInputKeys` less every key bound
 /// here, so a key bound in both is the picker's: by default plain `Left`
 /// climbs and `Right` completes, while their shifted forms select. What
-/// these leave bubbles on to the picker's ancestors, and so does a
-/// [`FilePickerAction::Up`], `Down`, `PageUp` or `PageDown` that moved
-/// nothing: one row, or a page key at the end it moves towards.
+/// these leave bubbles on to the picker's ancestors, and so does a bound key
+/// that would do nothing: a [`FilePickerAction::Up`], `Down`, `PageUp` or
+/// `PageDown` that moves nothing, one row or a page key at the end it moves
+/// towards; an `Enter` or `Complete` with no entry under the cursor; a
+/// `Parent` at a root or the floor. Each key acts on the rows the keys
+/// before it left, even within one frame.
 #[derive(Component, Debug, Clone)]
 pub struct FilePickerKeys(pub Vec<(KeyBinding, FilePickerAction)>);
 
@@ -93,10 +106,10 @@ impl Default for FilePickerKeys {
 
 /// Applies a [`FilePickerAction`] to a picker, as its bound key would.
 ///
-/// The picker's own keys and a double click on its list arrive here too, so
-/// a host that sees a gesture the picker does not - a window's double click
-/// on a row - triggers this on the picker and gets the same `Enter`. A
-/// disabled picker ignores it.
+/// The picker's own keys, those with something to do, and a double click on
+/// its list arrive here too, so a host that sees a gesture the picker does
+/// not - a window's double click on a row - triggers this on the picker and
+/// gets the same `Enter`. A disabled picker ignores it.
 #[derive(EntityEvent, Debug, Clone, Copy)]
 pub struct FilePickerCommand {
     /// The picker.
@@ -107,6 +120,11 @@ pub struct FilePickerCommand {
 
 pub(crate) fn apply_file_picker_command(command: On<FilePickerCommand>, mut access: PickerAccess) {
     access.apply(command.entity, command.action);
+    if command.action.edits_listing() {
+        access
+            .commands
+            .run_system_cached_with(refresh_picker, command.entity);
+    }
 }
 
 /// Everything an action reads or writes on a picker.
@@ -194,6 +212,21 @@ impl PickerAccess<'_, '_> {
         true
     }
 
+    /// Whether `action` would change anything on `picker` now.
+    fn would_act(&self, picker: Entity, action: FilePickerAction) -> bool {
+        let Ok((_, parts, _, listing)) = self.pickers.get(picker) else {
+            return false;
+        };
+        let has_value = self.fields.value(parts.field).is_some();
+        match action {
+            FilePickerAction::Enter | FilePickerAction::Complete => {
+                has_value && self.cursor_entry(picker).is_some()
+            }
+            FilePickerAction::Parent => has_value && listing.has_parent,
+            _ => true,
+        }
+    }
+
     fn cursor_entry(&self, picker: Entity) -> Option<Entry> {
         let (_, parts, ..) = self.pickers.get(picker).ok()?;
         let row = self.lists.get(parts.list).ok()?.2.0?;
@@ -279,14 +312,19 @@ pub(crate) fn file_picker_key(
         }
         return;
     }
-    input.propagate(false);
     // One Enter chooses once, however long the key is held.
-    if action != FilePickerAction::Enter || !input.input.repeat {
-        access.commands.trigger(FilePickerCommand {
-            entity: picker,
-            action,
-        });
+    if action == FilePickerAction::Enter && input.input.repeat {
+        input.propagate(false);
+        return;
     }
+    if !access.would_act(picker, action) {
+        return;
+    }
+    input.propagate(false);
+    access.commands.trigger(FilePickerCommand {
+        entity: picker,
+        action,
+    });
 }
 
 /// A press on the picker or its list focuses the field, unless the engine's

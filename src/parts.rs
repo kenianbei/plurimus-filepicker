@@ -15,6 +15,7 @@ use plurimus_widgets::{
 use crate::field::reclaim_list_step;
 use crate::keys::{FilePickerKeys, file_picker_press};
 use crate::layout::split_area;
+use crate::listing::refresh_on_edit;
 use crate::picker::{FilePicker, FilePickerLook};
 
 /// The picker's children, spawned in the first `PreUpdate` after it.
@@ -93,6 +94,7 @@ pub(crate) fn install_file_picker_parts(
                 ChildOf(picker),
             ))
             .observe(reclaim_list_step)
+            .observe(refresh_on_edit)
             .id();
         // No `TabIndex` and no focus on a press: the field holds focus and
         // the picker steps the list from it.
