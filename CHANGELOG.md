@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.6.0] - 2026-12-05
 
 ### Added
 
@@ -27,6 +27,15 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   draws it otherwise removes its `UiWidget`; one that lays the list out by a
   `bevy_ui` node lays the placeholder out with it.
 
+### Changed
+
+- **Breaking:** `FilePickerParts` names the prompt as `prompt` and is
+  `#[non_exhaustive]`. Read its fields or destructure it with `..`. It can no
+  longer be built outside the crate, and a later part will not break it again.
+- An empty listing has no rows. Down, PageDown and a click no longer put a
+  cursor on "no match", and Up, Down, PageUp and PageDown bubble on past the
+  picker there, as at the ends of any list.
+
 ### Fixed
 
 - A press on the picker's prompt focuses its field every time. Whether it did
@@ -46,15 +55,6 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   on a press, as the engine's widgets inside that ancestor do not. The marker is
   read as the engine reads it: from the picker up, stopping at the first
   `TabIndex` or `ModalOpen`.
-
-### Changed
-
-- **Breaking:** `FilePickerParts` names the prompt as `prompt` and is
-  `#[non_exhaustive]`. Read its fields or destructure it with `..`. It can no
-  longer be built outside the crate, and a later part will not break it again.
-- An empty listing has no rows. Down, PageDown and a click no longer put a
-  cursor on "no match", and Up, Down, PageUp and PageDown bubble on past the
-  picker there, as at the ends of any list.
 
 ## [0.5.0] - 2026-12-05
 
