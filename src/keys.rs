@@ -59,6 +59,14 @@ impl FilePickerAction {
     pub(crate) const fn is_list_step(self) -> bool {
         matches!(self, Self::Up | Self::Down | Self::PageUp | Self::PageDown)
     }
+
+    /// Whether the action can change the field or the look, and so the rows.
+    const fn edits_listing(self) -> bool {
+        matches!(
+            self,
+            Self::Parent | Self::Enter | Self::Complete | Self::ToggleHidden
+        )
+    }
 }
 
 /// The picker's key bindings, scanned first to last.
@@ -112,9 +120,11 @@ pub struct FilePickerCommand {
 
 pub(crate) fn apply_file_picker_command(command: On<FilePickerCommand>, mut access: PickerAccess) {
     access.apply(command.entity, command.action);
-    access
-        .commands
-        .run_system_cached_with(refresh_picker, command.entity);
+    if command.action.edits_listing() {
+        access
+            .commands
+            .run_system_cached_with(refresh_picker, command.entity);
+    }
 }
 
 /// Everything an action reads or writes on a picker.

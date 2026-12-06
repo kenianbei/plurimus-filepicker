@@ -198,13 +198,18 @@ fn inject(In(report): In<Report>, mut input: TerminalInput) {
     }
 }
 
-/// Writes `report` as a backend would, through one cached sink so its own
-/// state carries across calls, then ticks the app.
+/// Writes `report` as [`write_report`] does, then ticks the app.
 fn send(app: &mut App, report: Report) {
+    write_report(app, report);
+    app.update();
+}
+
+/// Writes `report` as a backend would, through one cached sink so its own
+/// state carries across calls.
+fn write_report(app: &mut App, report: Report) {
     app.world_mut()
         .run_system_cached_with(inject, report)
         .expect("the sink runs against TermPlugin's resources");
-    app.update();
 }
 
 fn press_and_release(app: &mut App, key: Key, repeat: bool) {
@@ -225,9 +230,7 @@ pub fn repeat_key(app: &mut App, key: Key) {
 pub fn press_keys_in_one_frame(app: &mut App, keys: &[Key]) {
     for key in keys {
         for state in [ButtonState::Pressed, ButtonState::Released] {
-            app.world_mut()
-                .run_system_cached_with(inject, Report::Key(key.clone(), state, false))
-                .expect("the sink runs against TermPlugin's resources");
+            write_report(app, Report::Key(key.clone(), state, false));
         }
     }
     app.update();
