@@ -17,7 +17,7 @@ order of the entity tree.
 
 ## Entities
 
-A picker is four entities and rows the crate respawns:
+A picker is five entities and rows the crate respawns:
 
 - **The root**, spawned by the app with `file_picker(base)`: `FilePicker` plus
   `UiWidget`. `FilePicker` holds the base path and the text the field opens
@@ -31,10 +31,10 @@ A picker is four entities and rows the crate respawns:
   and match style the rows were last built from, empty before the first build.
   The app gives the root its `UiArea`, and may add `FilePickerDecorator`, a
   function from a file's path to a `RowDecoration`, and `FilePickerSource`, what
-  the picker lists. The crate inserts `FilePickerParts { prompt, field, list }`,
-  `#[non_exhaustive]`, in the first `PreUpdate` after the root appears. The
-  root's `UiWidget` draws nothing, but the root is still what the pointer hits
-  over the prompt's cells.
+  the picker lists. The crate inserts
+  `FilePickerParts { prompt, field, list, placeholder }`, `#[non_exhaustive]`,
+  in the first `PreUpdate` after the root appears. The root's `UiWidget` draws
+  nothing, but the root is still what the pointer hits over the prompt's cells.
 - **The prompt**, the first child spawned: the public marker `FilePickerPrompt`,
   a `UiWidget` and a `UiArea::Fixed`, and no `Hovered`, so the engine never
   picks it: a press or hover over it is the root's. Its text is
@@ -84,8 +84,16 @@ A picker is four entities and rows the crate respawns:
   name as an `Entry` that is not a directory, badged `new` through
   `ListItemTrailing`, so `Enter` and `Complete` treat it as any file. A file's
   row carries its decoration's trailing line as `ListItemTrailing` and its
-  style, over the hidden dim, as `UiStyle`. A listing with nothing left has one
-  dim "no match" row with no `Entry` and no cursor.
+  style, over the hidden dim, as `UiStyle`. A listing with nothing left has no
+  rows and no cursor.
+- **The placeholder**, the last child spawned, so stacked over the list: the
+  public marker `FilePickerPlaceholder`, a `UiWidget` drawing "no match" as a
+  `DIM` line, a `UiArea::Fixed` and `Propagate(Hidden)`, and no `Hovered`, so
+  the engine never picks it: a press over it is the list's. It is shown, by
+  removing `Propagate(Hidden)`, only while the list has no rows. Its `DIM`
+  patches the list's style on the cells it draws, since widgets draw into one
+  buffer in stack order. A host that words or draws it otherwise removes its
+  `UiWidget`.
 
 ## Path model
 
@@ -169,23 +177,27 @@ lands the same frame ahead of the engine's row passes:
    score, spawns a row per hit with the matched characters styled and a
    separator suffix on a directory, dims hidden rows, lays a file's decoration
    over its row, appends the typed row when the look accepts a new name, writes
-   `ActiveDescendant` to the first row that is not `..`, or to the first row,
-   and puts the list's `ScrollOffset` back at the origin through `apply_offset`,
-   so a scroll from the rows it replaced does not carry over; the engine's
-   reveal of the cursor's row still follows in `WidgetSystems::Layout`.
+   `ActiveDescendant` to the first row that is not `..`, or to the first row, or
+   to none when no row was spawned, inserts `Propagate(Hidden)` on the
+   placeholder when a row was and removes it otherwise, through `try_insert` and
+   `try_remove` so a despawned placeholder is no error, and puts the list's
+   `ScrollOffset` back at the origin through `apply_offset`, so a scroll from
+   the rows it replaced does not carry over; the engine's reveal of the cursor's
+   row still follows in `WidgetSystems::Layout`.
 3. `place_file_picker_parts` runs when the root's area, look, or parts changed.
    `layout::split_area` cuts the root's area into the first row's leading prompt
    width in cells, the prompt's, the rest of that row, the field's, and the rows
-   beneath, the list's, and writes each part's `ComputedWidgetArea` and its
-   `UiArea::Fixed` through `local_area`. A part without a `UiArea` is skipped
-   and keeps whatever `ComputedWidgetArea` it has: a host that lays a part out
-   by a `bevy_ui` node removes its `UiArea` and keeps that area itself, as
-   plurimus's `bevy_ui` bridge does for upstream's text field. It writes no
-   order: the parts are the root's children, so the engine stacks them over it,
-   and an app orders a picker with `ZIndex` or `GlobalZIndex` on the root. A
-   list given its area late is the engine's too: its reveal of the cursor waits
-   for an area with room, so a picker placed after its rows opens at its top,
-   and one hidden and shown again keeps the offset it had.
+   beneath, the list's and the placeholder's, and writes each part's
+   `ComputedWidgetArea` and its `UiArea::Fixed` through `local_area`. A part
+   without a `UiArea` is skipped and keeps whatever `ComputedWidgetArea` it has:
+   a host that lays a part out by a `bevy_ui` node removes its `UiArea` and
+   keeps that area itself, as plurimus's `bevy_ui` bridge does for upstream's
+   text field. It writes no order: the parts are the root's children, so the
+   engine stacks them over it, and an app orders a picker with `ZIndex` or
+   `GlobalZIndex` on the root. A list given its area late is the engine's too:
+   its reveal of the cursor waits for an area with room, so a picker placed
+   after its rows opens at its top, and one hidden and shown again keeps the
+   offset it had.
 
 In `Update`, `style_file_pickers` in `WidgetSystems::Style` draws the prompt
 part's `UiWidget`, reached through `FilePickerParts::prompt`: the prompt as a
@@ -224,13 +236,12 @@ navigation. `step_cursor` reads the list's children as its rows and its
 and wrap, PageUp and PageDown move a page and stop at the first and last rows, a
 cursor on no row starts from the first, and a move inserts `ActiveDescendant`.
 So Up and Down with the cursor on the only row, PageUp on the first row and
-PageDown on the last bubble on to the picker's ancestors; on the "no match" row,
-which holds no cursor, the first arrow moves the cursor onto it and is consumed.
-Because the field's keys lack everything `FilePickerKeys` binds, a key bound in
-both is the picker's. The engine resolves `ComputedDisabled` onto the root, the
-field and the list from an `InteractionDisabled` on the root or any ancestor, so
-a disabled picker's field types nothing and its keys pass the root and bubble
-on.
+PageDown on the last bubble on to the picker's ancestors, as every list step
+does on an empty listing, which has no rows. Because the field's keys lack
+everything `FilePickerKeys` binds, a key bound in both is the picker's. The
+engine resolves `ComputedDisabled` onto the root, the field and the list from an
+`InteractionDisabled` on the root or any ancestor, so a disabled picker's field
+types nothing and its keys pass the root and bubble on.
 
 `FilePickerCommand { entity, action }` is a public entity event;
 `apply_file_picker_command` hands it to the crate-private `PickerAccess::apply`
@@ -277,10 +288,10 @@ has rows, `spawn_picker_with`, which spawns a picker with more components from
 its first frame, `listening_parent`, which spawns an entity that records the key
 presses bubbling past a picker spawned under it, `press_keys_in_one_frame`,
 which lands several key presses in one frame, and `path`, `directory`,
-`prompt_of`, `field_of`, `list_of` and `set_path`, which reach the parts through
-`FilePickerParts`, the last writing a new `TextInput` to the field, and
-`command`, which triggers `FilePickerCommand`. `tests/source.rs` lists an
-in-memory `DirectorySource` with no working directory; the `tempfile` tests are
-the disk's. `tests/host.rs` swaps a field's `TextField` for upstream's
+`prompt_of`, `field_of`, `list_of`, `placeholder_of` and `set_path`, which reach
+the parts through `FilePickerParts`, the last writing a new `TextInput` to the
+field, and `command`, which triggers `FilePickerCommand`. `tests/source.rs`
+lists an in-memory `DirectorySource` with no working directory; the `tempfile`
+tests are the disk's. `tests/host.rs` swaps a field's `TextField` for upstream's
 `TextInput`, with `bevy_ui_widgets`' `TextInputPlugin` running, and drives the
 picker through the editor and the arrows.

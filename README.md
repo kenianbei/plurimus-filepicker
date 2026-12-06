@@ -28,16 +28,17 @@ Give the picker a `UiArea`, focus it, and observe `ValueChange<PathBuf>` on its
 entity to receive the chosen path. `cargo run --example files` opens one over
 the current directory in a modal pane.
 
-The picker is four entities. The one you spawn places the other three, which it
+The picker is five entities. The one you spawn places the other four, which it
 spawns in the next `PreUpdate` and names in `FilePickerParts`: the prompt,
 marked `FilePickerPrompt` and drawn from `FilePickerLook::prompt` while it
 carries a `UiWidget`, the field, a plurimus `TextField` marked `FilePickerField`
-that holds focus, is the tab stop and publishes its caret to the terminal, and
-the list, a `ListBox` marked `FilePickerList`. Focus given to the picker lands
-on the field. To move the field, write a new `TextInput` to it; to open on a
-path, `FilePicker::new(base).with_path(..)`. A host that sees a gesture the
-picker does not - a window's double click on a row - triggers
-`FilePickerCommand` on the picker and gets the same `Enter`.
+that holds focus, is the tab stop and publishes its caret to the terminal, the
+list, a `ListBox` marked `FilePickerList`, and over it the placeholder, marked
+`FilePickerPlaceholder`, which shows a dim "no match" while the list has no
+rows. Focus given to the picker lands on the field. To move the field, write a
+new `TextInput` to it; to open on a path, `FilePicker::new(base).with_path(..)`.
+A host that sees a gesture the picker does not - a window's double click on a
+row - triggers `FilePickerCommand` on the picker and gets the same `Enter`.
 
 A host may dress the field as upstream's text input instead, in a window or on a
 plurimus node: remove `TextField` and add `bevy_ui_widgets::TextInput`, and the
@@ -50,7 +51,8 @@ passes upstream's field except on macOS - or trigger `FilePickerCommand`.
 The picker places each part that carries a `UiArea` on its cells. To lay a part
 out by a `bevy_ui` node instead, remove its `UiArea`; its `ComputedWidgetArea`
 is then yours to keep, which plurimus's `bevy_ui` bridge does for upstream's
-text field. A host that draws the prompt as its own `Text` node from
+text field. The placeholder goes where the list goes, so lay it out with the
+list. A host that draws the prompt as its own `Text` node from
 `FilePickerLook::prompt` needs no prompt width: a grid on the picker of `auto`
 and `1fr` columns, the prompt and the field on a one-rem row and the list
 spanning both beneath.
