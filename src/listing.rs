@@ -9,6 +9,7 @@ use bevy_ecs::system::SystemParam;
 use plurimus_core::ratatui_core::layout::Position;
 use plurimus_core::ratatui_core::style::{Modifier, Style};
 use plurimus_core::ratatui_core::text::{Line, Span};
+use plurimus_core::{Hidden, Propagate};
 use plurimus_ui::{ScrollOffset, UiStyle, ValueChange, apply_offset};
 use plurimus_widgets::{ActiveDescendant, ListItemTrailing, list_item};
 
@@ -24,9 +25,8 @@ use crate::source::{DirectorySource, DiskSource, FilePickerSource};
 
 const HIDDEN_PREFIX: char = '.';
 const PARENT: &str = "..";
-const NO_MATCH: &str = "no match";
 const NEW_BADGE: &str = "new";
-const DIM: Style = Style::new().add_modifier(Modifier::DIM);
+pub(crate) const DIM: Style = Style::new().add_modifier(Modifier::DIM);
 const UNDECORATED: RowDecoration = RowDecoration {
     trailing: None,
     style: Style::new(),
@@ -192,7 +192,8 @@ impl Refresh<'_, '_> {
     /// Respawns the list's rows when the listing, look, match style or filter
     /// differs from what they were built from, `..` ahead of the entries when
     /// the directory has a parent, the cursor on the first row that is not
-    /// `..` and the list scrolled to its top.
+    /// `..` and the list scrolled to its top, and shows the placeholder
+    /// only when there is no row.
     fn rebuild_picker_rows(&mut self, picker: Entity) {
         let Ok(mut rows) = self.pickers.get_mut(picker) else {
             return;
@@ -224,6 +225,13 @@ impl Refresh<'_, '_> {
             self.commands.entity(row).despawn();
         }
         let cursor = spawn_listing(&mut self.commands, list, &rows.listing, &built);
+        let mut placeholder = self.commands.entity(rows.parts.placeholder);
+        // `try_`: a host may have despawned it.
+        if cursor.is_some() {
+            placeholder.try_insert(Propagate(Hidden));
+        } else {
+            placeholder.try_remove::<Propagate<Hidden>>();
+        }
         rows.built.0 = Some(built);
         self.commands.entity(list).insert(ActiveDescendant(cursor));
         if let Ok(mut offset) = self.offsets.get_mut(list) {
@@ -257,7 +265,8 @@ fn read_entries(
     entries
 }
 
-/// Spawns the rows for `listing` as `built` says, answering the cursor's row.
+/// Spawns the rows for `listing` as `built` says, answering the cursor's row,
+/// which is `None` only when no row was spawned.
 fn spawn_listing(
     commands: &mut Commands,
     list: Entity,
@@ -277,9 +286,6 @@ fn spawn_listing(
     let mut cursor = spawn_rows(commands, list, ranked, built.lit.0);
     if let Some(name) = typed {
         cursor.get_or_insert(spawn_typed_row(commands, list, name));
-    }
-    if cursor.is_none() {
-        commands.spawn((list_item(NO_MATCH), UiStyle(DIM), ChildOf(list)));
     }
     cursor
 }

@@ -21,6 +21,11 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   keeps for upstream's text field. With the prompt drawn as the host's own
   `Text`, a grid of `auto` and `1fr` columns lays the parts out with no prompt
   width.
+- An empty listing draws "no match" from its own part, a child of the picker
+  marked `FilePickerPlaceholder` and named in `FilePickerParts::placeholder`,
+  over the list's cells and hidden while the list has rows. A host that words or
+  draws it otherwise removes its `UiWidget`; one that lays the list out by a
+  `bevy_ui` node lays the placeholder out with it.
 
 ### Fixed
 
@@ -34,9 +39,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   keys still apply later in the frame, so a key after them in that frame reads
   the rows from before them.
 - A bound key with nothing to do bubbles on past the picker instead of being
-  swallowed: Enter, Tab or Right with no entry under the cursor, as on "no
-  match", and Left at a root or the floor. Tab then reaches tab navigation. Such
-  a key no longer triggers `FilePickerCommand`.
+  swallowed: Enter, Tab or Right with no entry under the cursor, as on an empty
+  listing, and Left at a root or the floor. Tab then reaches tab navigation.
+  Such a key no longer triggers `FilePickerCommand`.
 - A picker under an ancestor carrying `PressFocusDisabled` no longer takes focus
   on a press, as the engine's widgets inside that ancestor do not. The marker is
   read as the engine reads it: from the picker up, stopping at the first
@@ -47,6 +52,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Breaking:** `FilePickerParts` names the prompt as `prompt` and is
   `#[non_exhaustive]`. Read its fields or destructure it with `..`. It can no
   longer be built outside the crate, and a later part will not break it again.
+- An empty listing has no rows. Down, PageDown and a click no longer put a
+  cursor on "no match", and Up, Down, PageUp and PageDown bubble on past the
+  picker there, as at the ends of any list.
 
 ## [0.5.0] - 2026-12-05
 

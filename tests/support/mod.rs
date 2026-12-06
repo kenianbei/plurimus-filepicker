@@ -145,6 +145,10 @@ pub fn list_of(app: &App, picker: Entity) -> Entity {
     parts(app, picker).list
 }
 
+pub fn placeholder_of(app: &App, picker: Entity) -> Entity {
+    parts(app, picker).placeholder
+}
+
 /// A scratch directory with `sub/`, `Zeta/`, `a.txt`, `b.txt`, `.hidden`.
 pub fn scratch() -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("a scratch directory");

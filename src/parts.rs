@@ -4,10 +4,14 @@ use bevy_ecs::prelude::{
     Added, Changed, Commands, Component, Entity, Has, Or, Query, ResMut, With, Without,
 };
 use plurimus_core::ratatui_core::layout::{Rect, Size};
-use plurimus_core::{CameraViewports, ComputedUiCamera, UiArea, UiWidget, local_area};
+use plurimus_core::ratatui_core::text::Line;
+use plurimus_core::{
+    CameraViewports, ComputedUiCamera, Hidden, Propagate, UiArea, UiWidget, local_area,
+};
 use plurimus_ui::bevy_input_focus::tab_navigation::TabIndex;
 use plurimus_ui::bevy_input_focus::{FocusCause, InputFocus};
 use plurimus_ui::{ComputedWidgetArea, KeyBinding, PressFocusDisabled, ScrollArea};
+use plurimus_widgets::ratatui_widgets::paragraph::Paragraph;
 use plurimus_widgets::{
     ListBoxCursor, ListBoxSelectionMarker, ListBoxStripe, TextInputKeys, listbox, text_field,
 };
@@ -15,8 +19,10 @@ use plurimus_widgets::{
 use crate::field::reclaim_list_step;
 use crate::keys::{FilePickerKeys, file_picker_press};
 use crate::layout::split_area;
-use crate::listing::refresh_on_edit;
+use crate::listing::{DIM, refresh_on_edit};
 use crate::picker::{FilePicker, FilePickerLook};
+
+const NO_MATCH: &str = "no match";
 
 /// The picker's children, spawned in the first `PreUpdate` after it.
 ///
@@ -28,6 +34,8 @@ use crate::picker::{FilePicker, FilePickerLook};
 /// prompt as its own `Text` node, from [`FilePickerLook::prompt`], lays the
 /// parts out with no prompt width: a grid of `auto` and `1fr` columns, the
 /// prompt and the field on a one-rem row and the list spanning both beneath.
+/// The placeholder is placed on the list's cells, so a host laying the list
+/// out by node lays the placeholder over it the same way.
 ///
 /// [`FilePickerLook::prompt`]: crate::FilePickerLook::prompt
 #[derive(Component, Debug, Clone, Copy)]
@@ -43,6 +51,8 @@ pub struct FilePickerParts {
     pub field: Entity,
     /// The `ListBox` of entries, stepped from the field.
     pub list: Entity,
+    /// The [`FilePickerPlaceholder`] over the list.
+    pub placeholder: Entity,
 }
 
 /// Marks a picker's field.
@@ -72,7 +82,17 @@ pub struct FilePickerPrompt;
 #[derive(Component, Debug, Clone, Copy)]
 pub struct FilePickerList;
 
-/// Spawns the prompt, the field and the list under a new picker.
+/// Marks a picker's placeholder, which draws a dim "no match" over the
+/// list's area while the list has no rows.
+///
+/// It is never picked, so a press over it is the list's or the picker's. A
+/// host that words or draws it otherwise removes its `UiWidget` and draws
+/// its own while it is not `Hidden`.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct FilePickerPlaceholder;
+
+/// Spawns the prompt, the field, the list and the placeholder under a new
+/// picker.
 pub(crate) fn install_file_picker_parts(
     pickers: Query<(Entity, &FilePicker), Added<FilePicker>>,
     mut commands: Commands,
@@ -110,6 +130,7 @@ pub(crate) fn install_file_picker_parts(
             .remove::<TabIndex>()
             .observe(file_picker_press)
             .id();
+        let placeholder = spawn_placeholder(&mut commands, picker);
         // On the entities rather than global, so they run after the engine's
         // global `press_focus` on the same press.
         commands
@@ -118,9 +139,23 @@ pub(crate) fn install_file_picker_parts(
                 prompt,
                 field,
                 list,
+                placeholder,
             })
             .observe(file_picker_press);
     }
+}
+
+fn spawn_placeholder(commands: &mut Commands, picker: Entity) -> Entity {
+    let no_match = Line::styled(NO_MATCH, DIM);
+    commands
+        .spawn((
+            FilePickerPlaceholder,
+            UiWidget::new(Paragraph::new(no_match)),
+            UiArea::Fixed(Rect::ZERO),
+            Propagate(Hidden),
+            ChildOf(picker),
+        ))
+        .id()
 }
 
 type Pickers<'w, 's> = Query<
@@ -154,6 +189,7 @@ pub(crate) fn place_file_picker_parts(
             (pair.prompt, prompt),
             (pair.field, field),
             (pair.list, list),
+            (pair.placeholder, list),
         ] {
             let Ok((mut area, mut computed)) = parts.get_mut(part) else {
                 continue;

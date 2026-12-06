@@ -92,6 +92,29 @@ fn up_and_down_wrap_at_the_ends() {
 }
 
 #[test]
+fn list_keys_on_an_empty_listing_leave_the_picker() {
+    let dir = scratch();
+    let mut app = logged_app();
+    let parent = listening_parent(&mut app);
+    let entity = spawn_picker_with(&mut app, dir.path(), ChildOf(parent));
+    type_text(&mut app, "zzz");
+    let list = list_of(&app, entity);
+
+    for key in [Key::ArrowDown, Key::ArrowUp, Key::PageDown] {
+        press_key(&mut app, key);
+    }
+
+    assert!(
+        app.world()
+            .get::<Children>(list)
+            .is_none_or(|rows| rows.is_empty())
+    );
+    assert_eq!(cursor(&app, list), None);
+    let heard = &app.world().resource::<Heard>().0;
+    assert_eq!(heard, &[Key::ArrowDown, Key::ArrowUp, Key::PageDown]);
+}
+
+#[test]
 fn page_keys_at_an_end_leave_the_picker() {
     let dir = scratch();
     let mut app = logged_app();
@@ -412,6 +435,26 @@ fn a_click_moves_the_cursor_and_a_double_click_chooses() {
 
     click(&mut app, 3, 4);
     assert_eq!(chosen(&app), [(entity, dir.path().join("a.txt"))]);
+}
+
+#[test]
+fn a_click_on_no_match_places_no_cursor() {
+    let dir = scratch();
+    let mut app = logged_app();
+    let entity = spawn_picker(&mut app, dir.path());
+    type_text(&mut app, "zzz");
+    let list = list_of(&app, entity);
+    app.world_mut().resource_mut::<InputFocus>().clear();
+
+    click(&mut app, 3, 1);
+
+    assert_eq!(cursor(&app, list), None);
+    assert!(
+        app.world()
+            .get::<Children>(list)
+            .is_none_or(|rows| rows.is_empty())
+    );
+    assert_eq!(focused(&app), Some(field_of(&app, entity)));
 }
 
 #[test]
