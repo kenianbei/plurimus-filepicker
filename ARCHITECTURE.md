@@ -26,13 +26,15 @@ A picker is four entities and rows the crate respawns:
   `FilePickerKeys`, `TextInputKeys`, `FilePickerLook`, `FilePickerFloor`,
   `FilePickerMatchStyle`, `ComputedWidgetArea`, and two private components:
   `Listing`, the entries read for the directory last named, each paired with its
-  decoration, and whether that directory has a parent to climb to, and
-  `BuiltRows`, the filter the rows were last built for. The app gives the root
-  its `UiArea`, and may add `FilePickerDecorator`, a function from a file's path
-  to a `RowDecoration`, and `FilePickerSource`, what the picker lists. The crate
-  inserts `FilePickerParts { prompt, field, list }`, `#[non_exhaustive]`, in the
-  first `PreUpdate` after the root appears. The root's `UiWidget` draws nothing,
-  but the root is still what the pointer hits over the prompt's cells.
+  decoration, whether that directory has a parent to climb to, and a generation
+  bumped whenever either changes, and `BuiltRows`, the generation, filter, look
+  and match style the rows were last built from, empty before the first build.
+  The app gives the root its `UiArea`, and may add `FilePickerDecorator`, a
+  function from a file's path to a `RowDecoration`, and `FilePickerSource`, what
+  the picker lists. The crate inserts `FilePickerParts { prompt, field, list }`,
+  `#[non_exhaustive]`, in the first `PreUpdate` after the root appears. The
+  root's `UiWidget` draws nothing, but the root is still what the pointer hits
+  over the prompt's cells.
 - **The prompt**, the first child spawned: the public marker `FilePickerPrompt`,
   a `UiWidget` and a `UiArea::Fixed`, and no `Hovered`, so the engine never
   picks it: a press or hover over it is the root's. Its text is
@@ -45,20 +47,21 @@ A picker is four entities and rows the crate respawns:
   The field's text is the whole state. The engine edits it: `text_input_key`
   through the field's `TextInputKeys`, `text_input_paste`, the clipboard through
   `Clipboard`, and the pointer through `text_input_press` and `text_input_drag`;
-  it emits `ValueChange<String>`, clears the selection in `text_input_blur` on
-  `FocusLost`, draws the row in `style_text_inputs` and publishes the caret's
-  cell in `WidgetCursor`. The picker reads and writes the text through the
-  private `field::FieldText`: the field's `EditableText` when it carries one,
-  borrowed unless an IME preedit splits it and written with `set_text` and a
-  queued `TextEdit::TextEnd`, and its `TextInput` otherwise, written whole. A
-  host dresses the field as upstream's text input by removing `TextField` and
-  adding `bevy_ui_widgets::TextInput`, whose global observer takes the arrows,
-  Home and End for the caret and stops them. `field::reclaim_list_step`,
-  observed on the field itself and so run after that global observer, takes back
-  a key the root's `FilePickerKeys` binds as a list step: unless an IME is
-  composing, it pops a trailing `TextEdit::Up` or `Down` from the editor's
-  pending edits and lets the key propagate to the root. The field's
-  `TextInputKeys` is the root's less every `KeyBinding` the root's
+  it emits `ValueChange<String>`, which `listing::refresh_on_edit`, observed on
+  the field, answers by refreshing the picker inline; it clears the selection in
+  `text_input_blur` on `FocusLost`, draws the row in `style_text_inputs` and
+  publishes the caret's cell in `WidgetCursor`. The picker reads and writes the
+  text through the private `field::FieldText`: the field's `EditableText` when
+  it carries one, borrowed unless an IME preedit splits it and written with
+  `set_text` and a queued `TextEdit::TextEnd`, and its `TextInput` otherwise,
+  written whole. A host dresses the field as upstream's text input by removing
+  `TextField` and adding `bevy_ui_widgets::TextInput`, whose global observer
+  takes the arrows, Home and End for the caret and stops them.
+  `field::reclaim_list_step`, observed on the field itself and so run after that
+  global observer, takes back a key the root's `FilePickerKeys` binds as a list
+  step: unless an IME is composing, it pops a trailing `TextEdit::Up` or `Down`
+  from the editor's pending edits and lets the key propagate to the root. The
+  field's `TextInputKeys` is the root's less every `KeyBinding` the root's
   `FilePickerKeys` holds, written on `Added<FilePickerParts>` and whenever
   either changes. The field holds focus and is the picker's tab stop.
 - **The list**, a child spawned from `listbox()` with its `TabIndex` removed, so
@@ -122,9 +125,23 @@ In `PreUpdate`, before `UiSystems::Areas` and focus dispatch, chained:
 to its field with `FocusCause::Navigated`. The field loses focus for that frame
 and regains it, so a focus set on the root ends the field's selection.
 
+A picker's listing and rows are also refreshed inline, mid-dispatch. bevy
+triggers a frame's keys one after another, applying the commands each trigger
+queued before the next, so `listing::refresh_picker`, queued through
+`run_system_cached_with` by `refresh_on_edit` after an engine edit and by
+`apply_file_picker_command` after `Parent`, `Enter`, `Complete` or
+`ToggleHidden`, relists and rebuilds that one picker before the frame's next
+key: each key reads the rows, cursor and `has_parent` the keys before it left.
+It runs the same `Refresh` methods as the scheduled passes below, without their
+change ticks: the relist as if the floor had not changed, the rebuild under the
+same gate. A field dressed as upstream's text input queues typed edits for
+`bevy_text` to apply later in the frame and emits no `ValueChange` at key time,
+so a key there that follows typing in the same frame reads the rows from before
+it.
+
 After `InputFocusSystems::Dispatch` and `UiSystems::Areas`, before
-`WidgetSystems::Layout`, chained, so a key that edited the field lands the same
-frame ahead of the engine's row passes:
+`WidgetSystems::Layout`, chained, so whatever the inline path did not refresh
+lands the same frame ahead of the engine's row passes:
 
 1. `relist` runs when the field's text, its `EditableText` or else its
    `TextInput`, is marked changed, which the engine does for any key or press it
@@ -136,24 +153,26 @@ frame ahead of the engine's row passes:
    and stops there when the directory is the one last read and the floor did not
    change. Otherwise it records whether the directory has a parent, `has_parent`
    over the source's `current_dir` and not the floor, and lists the directory
-   through the source, or `DiskSource`, when it differs from the one last read.
-   The source is handed the resolved directory, `.` for the working directory,
-   and the decorator, when there is one, that directory joined with each file's
-   name. Entries sort directories first, then names case-insensitively; a
-   directory the source cannot list has no entries.
-2. `rebuild_rows` runs when the listing, look, match style, or the filter, read
-   from the field's text, changed. It despawns the old rows last child first,
-   puts `..` ahead of the entries when the listing has a parent, keeps entries
-   the look admits (hidden ones only with `hidden`, files only with an extension
-   in `extensions` when that list is set, directories always), ranks them
-   through `matching::find_match` stably on score, spawns a row per hit with the
-   matched characters styled and a separator suffix on a directory, dims hidden
-   rows, lays a file's decoration over its row, appends the typed row when the
-   look accepts a new name, writes `ActiveDescendant` to the first row that is
-   not `..`, or to the first row, and puts the list's `ScrollOffset` back at the
-   origin through `apply_offset`, so a scroll from the rows it replaced does not
-   carry over; the engine's reveal of the cursor's row still follows in
-   `WidgetSystems::Layout`.
+   through the source, or `DiskSource`, when it differs from the one last read,
+   bumping the listing's generation for either change. The source is handed the
+   resolved directory, `.` for the working directory, and the decorator, when
+   there is one, that directory joined with each file's name. Entries sort
+   directories first, then names case-insensitively; a directory the source
+   cannot list has no entries.
+2. `rebuild_rows` rebuilds a picker whose listing generation, look, match style,
+   or filter, read from the field's text, differs by value from what `BuiltRows`
+   records, so rows the inline path already built this frame are left alone. It
+   despawns the old rows last child first, puts `..` ahead of the entries when
+   the listing has a parent, keeps entries the look admits (hidden ones only
+   with `hidden`, files only with an extension in `extensions` when that list is
+   set, directories always), ranks them through `matching::find_match` stably on
+   score, spawns a row per hit with the matched characters styled and a
+   separator suffix on a directory, dims hidden rows, lays a file's decoration
+   over its row, appends the typed row when the look accepts a new name, writes
+   `ActiveDescendant` to the first row that is not `..`, or to the first row,
+   and puts the list's `ScrollOffset` back at the origin through `apply_offset`,
+   so a scroll from the rows it replaced does not carry over; the engine's
+   reveal of the cursor's row still follows in `WidgetSystems::Layout`.
 3. `place_file_picker_parts` runs when the root's area, look, or parts changed.
    `layout::split_area` cuts the root's area into the first row's leading prompt
    width in cells, the prompt's, the rest of that row, the field's, and the rows
@@ -195,19 +214,23 @@ without `ComputedDisabled`, scans `FilePickerKeys` through `first_bound`, whose
 defaults bind Enter, Tab, Right, Left, Ctrl+. and Escape, then Up, Down, PageUp
 and PageDown. A list step, `Up`, `Down`, `PageUp` or `PageDown`, is applied
 inline through `PickerAccess::step_cursor` and consumed only when the cursor
-moved; any other hit is consumed and triggers `FilePickerCommand`, except
-`Enter` on a key repeat, which is consumed and does nothing. `step_cursor` reads
-the list's children as its rows and its `ComputedWidgetArea`'s height, at least
-one, as a page: Up and Down move one row and wrap, PageUp and PageDown move a
-page and stop at the first and last rows, a cursor on no row starts from the
-first, and a move inserts `ActiveDescendant`. So Up and Down with the cursor on
-the only row, PageUp on the first row and PageDown on the last bubble on to the
-picker's ancestors; on the "no match" row, which holds no cursor, the first
-arrow moves the cursor onto it and is consumed. Because the field's keys lack
-everything `FilePickerKeys` binds, a key bound in both is the picker's. The
-engine resolves `ComputedDisabled` onto the root, the field and the list from an
-`InteractionDisabled` on the root or any ancestor, so a disabled picker's field
-types nothing and its keys pass the root and bubble on.
+moved. `Enter` on a key repeat is consumed and does nothing. Any other hit is
+consumed and triggers `FilePickerCommand` only when `PickerAccess::would_act`
+holds: `Enter` and `Complete` need an entry under the cursor, `Parent` a listing
+with a parent, and each a field with a value; `ToggleHidden` and `Close` always
+act. Otherwise the key bubbles on, so Tab with nothing to complete reaches tab
+navigation. `step_cursor` reads the list's children as its rows and its
+`ComputedWidgetArea`'s height, at least one, as a page: Up and Down move one row
+and wrap, PageUp and PageDown move a page and stop at the first and last rows, a
+cursor on no row starts from the first, and a move inserts `ActiveDescendant`.
+So Up and Down with the cursor on the only row, PageUp on the first row and
+PageDown on the last bubble on to the picker's ancestors; on the "no match" row,
+which holds no cursor, the first arrow moves the cursor onto it and is consumed.
+Because the field's keys lack everything `FilePickerKeys` binds, a key bound in
+both is the picker's. The engine resolves `ComputedDisabled` onto the root, the
+field and the list from an `InteractionDisabled` on the root or any ancestor, so
+a disabled picker's field types nothing and its keys pass the root and bubble
+on.
 
 `FilePickerCommand { entity, action }` is a public entity event;
 `apply_file_picker_command` hands it to the crate-private `PickerAccess::apply`
@@ -252,7 +275,8 @@ plurimus's unpublished `plurimus_test`, keys named by bevy's `Key`, plus two
 scratch directories from `tempfile`, one of them with more entries than the list
 has rows, `spawn_picker_with`, which spawns a picker with more components from
 its first frame, `listening_parent`, which spawns an entity that records the key
-presses bubbling past a picker spawned under it, and `path`, `directory`,
+presses bubbling past a picker spawned under it, `press_keys_in_one_frame`,
+which lands several key presses in one frame, and `path`, `directory`,
 `prompt_of`, `field_of`, `list_of` and `set_path`, which reach the parts through
 `FilePickerParts`, the last writing a new `TextInput` to the field, and
 `command`, which triggers `FilePickerCommand`. `tests/source.rs` lists an
