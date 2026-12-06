@@ -438,6 +438,26 @@ fn a_click_moves_the_cursor_and_a_double_click_chooses() {
 }
 
 #[test]
+fn a_click_on_no_match_places_no_cursor() {
+    let dir = scratch();
+    let mut app = logged_app();
+    let entity = spawn_picker(&mut app, dir.path());
+    type_text(&mut app, "zzz");
+    let list = list_of(&app, entity);
+    app.world_mut().resource_mut::<InputFocus>().clear();
+
+    click(&mut app, 3, 1);
+
+    assert_eq!(cursor(&app, list), None);
+    assert!(
+        app.world()
+            .get::<Children>(list)
+            .is_none_or(|rows| rows.is_empty())
+    );
+    assert_eq!(focused(&app), Some(field_of(&app, entity)));
+}
+
+#[test]
 fn a_secondary_double_click_chooses_nothing() {
     let dir = scratch();
     let mut app = logged_app();

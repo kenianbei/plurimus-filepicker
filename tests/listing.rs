@@ -11,7 +11,7 @@ use bevy_ecs::hierarchy::{ChildOf, Children};
 use plurimus_core::ratatui_core::layout::Rect;
 use plurimus_core::ratatui_core::style::{Color, Style};
 use plurimus_core::ratatui_core::text::Line;
-use plurimus_core::{Hidden, UiWidget};
+use plurimus_core::{Hidden, Propagate, UiWidget};
 use plurimus_filepicker::{
     FilePicker, FilePickerDecorator, FilePickerFloor, FilePickerLook, FilePickerPrompt,
     RowDecoration, file_picker,
@@ -142,6 +142,38 @@ fn the_placeholder_shows_only_while_nothing_matches() {
     set_path(&mut app, entity, "a.");
     assert!(app.world().get::<Hidden>(placeholder).is_some());
     assert_eq!(rows(&app)[1], "> a.txt");
+}
+
+#[test]
+fn a_hidden_picker_keeps_its_placeholder_hidden() {
+    let dir = scratch();
+    let mut app = app();
+    let entity = spawn_picker(&mut app, dir.path());
+    let placeholder = placeholder_of(&app, entity);
+    let is_hidden = |app: &App| app.world().get::<Hidden>(placeholder).is_some();
+    set_path(&mut app, entity, "zzz");
+    app.world_mut().entity_mut(entity).insert(Propagate(Hidden));
+    app.update();
+    assert!(is_hidden(&app));
+
+    set_path(&mut app, entity, "a.");
+    set_path(&mut app, entity, "zzz");
+    assert!(is_hidden(&app), "shown under a hidden picker");
+
+    set_path(&mut app, entity, "a.");
+    app.world_mut()
+        .entity_mut(entity)
+        .remove::<Propagate<Hidden>>();
+    app.update();
+    assert!(is_hidden(&app), "rows are listed");
+
+    app.world_mut().entity_mut(entity).insert(Propagate(Hidden));
+    set_path(&mut app, entity, "zzz");
+    app.world_mut()
+        .entity_mut(entity)
+        .remove::<Propagate<Hidden>>();
+    app.update();
+    assert!(!is_hidden(&app), "nothing matches");
 }
 
 #[test]

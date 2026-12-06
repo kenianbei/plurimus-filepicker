@@ -77,8 +77,8 @@ impl FilePickerAction {
 /// climbs and `Right` completes, while their shifted forms select. What
 /// these leave bubbles on to the picker's ancestors, and so does a bound key
 /// that would do nothing: a [`FilePickerAction::Up`], `Down`, `PageUp` or
-/// `PageDown` that moves nothing, one row or a page key at the end it moves
-/// towards; an `Enter` or `Complete` with no entry under the cursor; a
+/// `PageDown` that moves nothing, as any does on an empty listing, one row
+/// does, or a page key at the end it moves towards; an `Enter` or `Complete` with no entry under the cursor; a
 /// `Parent` at a root or the floor. Each key acts on the rows the keys
 /// before it left, even within one frame.
 #[derive(Component, Debug, Clone)]
