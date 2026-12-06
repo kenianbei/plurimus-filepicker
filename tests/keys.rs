@@ -7,12 +7,16 @@ use std::path::{Path, PathBuf};
 use bevy_app::App;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::{ChildOf, Children};
-use bevy_ecs::prelude::{On, ResMut, Resource};
+use bevy_ecs::prelude::{On, Query, ResMut, Resource, With};
 use bevy_input::keyboard::Key;
 use plurimus_filepicker::{FilePicker, FilePickerAction, FilePickerLook};
 use plurimus_term::MouseButton;
 use plurimus_ui::bevy_input_focus::InputFocus;
-use plurimus_ui::{DismissCause, InteractionDisabled, ModalDismiss, ValueChange};
+use plurimus_ui::bevy_input_focus::tab_navigation::TabIndex;
+use plurimus_ui::bevy_picking::events::PointerPress;
+use plurimus_ui::{
+    DismissCause, InteractionDisabled, ModalDismiss, ModalOpen, PressFocusDisabled, ValueChange,
+};
 use support::{
     Heard, character, click, click_button, command, cursor, directory, field_of, focused, list_of,
     listening_parent, path, press_key, press_key_with_ctrl, repeat_key, row_texts, rows, scratch,
@@ -270,18 +274,86 @@ fn escape_dismisses_the_picker_as_a_modal() {
     );
 }
 
+/// Global observers that clear focus on a press of a picker, as the engine's
+/// `press_focus` does: enough that one would run after a global
+/// `file_picker_press`, whatever order the hash map gives them.
+const RIVAL_PRESS_OBSERVERS: usize = 64;
+
+fn clear_focus_on_picker_presses(app: &mut App) {
+    for _ in 0..RIVAL_PRESS_OBSERVERS {
+        app.add_observer(
+            |press: On<PointerPress>,
+             pickers: Query<(), With<FilePicker>>,
+             mut focus: ResMut<InputFocus>| {
+                if pickers.contains(press.entity) {
+                    focus.clear();
+                }
+            },
+        );
+    }
+}
+
+/// Clears focus, then presses the prompt's first cell.
+fn press_the_prompt(app: &mut App) {
+    app.world_mut().resource_mut::<InputFocus>().clear();
+    app.update();
+    assert_eq!(focused(app), None);
+    click(app, 1, 0);
+}
+
 #[test]
 fn pressing_the_prompt_focuses_the_field() {
     let dir = scratch();
     let mut app = logged_app();
+    clear_focus_on_picker_presses(&mut app);
     let entity = spawn_picker(&mut app, dir.path());
-    let field = field_of(&app, entity);
-    app.world_mut().resource_mut::<InputFocus>().clear();
-    app.update();
-    assert_eq!(focused(&app), None);
 
-    click(&mut app, 1, 0);
-    assert_eq!(focused(&app), Some(field));
+    press_the_prompt(&mut app);
+    assert_eq!(focused(&app), Some(field_of(&app, entity)));
+}
+
+#[test]
+fn a_press_focus_disabled_picker_keeps_focus_off_the_field() {
+    let dir = scratch();
+    let mut app = logged_app();
+    spawn_picker_with(&mut app, dir.path(), PressFocusDisabled);
+
+    press_the_prompt(&mut app);
+    assert_eq!(focused(&app), None);
+}
+
+#[test]
+fn a_press_focus_disabled_ancestor_keeps_focus_off_the_field() {
+    let dir = scratch();
+    let mut app = logged_app();
+    let ancestor = app.world_mut().spawn(PressFocusDisabled).id();
+    spawn_picker_with(&mut app, dir.path(), ChildOf(ancestor));
+
+    press_the_prompt(&mut app);
+    assert_eq!(focused(&app), None);
+}
+
+#[test]
+fn a_picker_in_a_focusable_container_under_a_disabled_ancestor_still_focuses() {
+    let dir = scratch();
+    let mut app = logged_app();
+    let ancestor = app.world_mut().spawn(PressFocusDisabled).id();
+    let container = app.world_mut().spawn((TabIndex(0), ChildOf(ancestor))).id();
+    let entity = spawn_picker_with(&mut app, dir.path(), ChildOf(container));
+
+    press_the_prompt(&mut app);
+    assert_eq!(focused(&app), Some(field_of(&app, entity)));
+}
+
+#[test]
+fn a_modal_picker_under_a_disabled_ancestor_still_focuses() {
+    let dir = scratch();
+    let mut app = logged_app();
+    let ancestor = app.world_mut().spawn(PressFocusDisabled).id();
+    let entity = spawn_picker_with(&mut app, dir.path(), (ModalOpen, ChildOf(ancestor)));
+
+    press_the_prompt(&mut app);
+    assert_eq!(focused(&app), Some(field_of(&app, entity)));
 }
 
 #[test]

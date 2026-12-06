@@ -22,6 +22,16 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `Text`, a grid of `auto` and `1fr` columns lays the parts out with no prompt
   width.
 
+### Fixed
+
+- A press on the picker's prompt focuses its field every time. Whether it did
+  depended on the order the engine's own press handling ran in, which nothing
+  fixed.
+- A picker under an ancestor carrying `PressFocusDisabled` no longer takes focus
+  on a press, as the engine's widgets inside that ancestor do not. The marker is
+  read as the engine reads it: from the picker up, stopping at the first
+  `TabIndex` or `ModalOpen`.
+
 ### Changed
 
 - **Breaking:** `FilePickerParts` names the prompt as `prompt` and is

@@ -2,15 +2,16 @@ use std::path::MAIN_SEPARATOR_STR;
 
 use bevy_ecs::event::EntityEvent;
 use bevy_ecs::hierarchy::{ChildOf, Children};
-use bevy_ecs::prelude::{Commands, Component, Entity, On, Query, ResMut, With, Without};
+use bevy_ecs::prelude::{Commands, Component, Entity, Has, On, Query, ResMut, With, Without};
 use bevy_ecs::system::SystemParam;
 use bevy_input::keyboard::KeyboardInput;
 use plurimus_term::HeldModifiers;
+use plurimus_ui::bevy_input_focus::tab_navigation::TabIndex;
 use plurimus_ui::bevy_input_focus::{FocusCause, FocusedInput, InputFocus};
 use plurimus_ui::bevy_picking::events::{PointerClick, PointerPress};
 use plurimus_ui::bevy_picking::pointer::PointerButton;
 use plurimus_ui::{
-    ComputedDisabled, ComputedWidgetArea, DismissCause, Key, KeyBinding, ModalDismiss,
+    ComputedDisabled, ComputedWidgetArea, DismissCause, Key, KeyBinding, ModalDismiss, ModalOpen,
     PressFocusDisabled, ValueChange, first_bound,
 };
 use plurimus_widgets::ActiveDescendant;
@@ -288,18 +289,34 @@ pub(crate) fn file_picker_key(
     }
 }
 
-/// A press on the picker or its list focuses the field, the picker's
-/// `PressFocusDisabled` covering both; a press on the field is the engine's.
+/// A press on the picker or its list focuses the field, unless the engine's
+/// own press walk from the picker would stop at a `PressFocusDisabled`
+/// before any `TabIndex` or `ModalOpen`; a press on the field is the
+/// engine's.
 pub(crate) fn file_picker_press(
     press: On<PointerPress>,
-    lists: Query<&ChildOf, With<FilePickerList>>,
-    pickers: Query<&FilePickerParts, Without<PressFocusDisabled>>,
+    pickers: Query<&FilePickerParts>,
+    parents: Query<&ChildOf>,
+    stops: Query<(Has<PressFocusDisabled>, Has<TabIndex>, Has<ModalOpen>)>,
     mut focus: ResMut<InputFocus>,
 ) {
-    let picker = lists
-        .get(press.entity)
-        .map_or(press.entity, ChildOf::parent);
-    if let Ok(parts) = pickers.get(picker) {
+    // Observed on the picker and on its list, whose parent is the picker.
+    let picker = if pickers.contains(press.entity) {
+        press.entity
+    } else {
+        parents
+            .get(press.entity)
+            .map_or(press.entity, ChildOf::parent)
+    };
+    let Ok(parts) = pickers.get(picker) else {
+        return;
+    };
+    let is_refused = std::iter::once(picker)
+        .chain(parents.iter_ancestors(picker))
+        .map(|entity| stops.get(entity).unwrap_or_default())
+        .find(|&(is_disabled, is_focusable, is_modal)| is_disabled || is_focusable || is_modal)
+        .is_some_and(|(is_disabled, ..)| is_disabled);
+    if !is_refused {
         focus.set(parts.field, FocusCause::Pressed);
     }
 }
