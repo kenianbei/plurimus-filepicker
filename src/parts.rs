@@ -20,8 +20,10 @@ use crate::picker::{FilePicker, FilePickerLook};
 /// The picker's children, spawned in the first `PreUpdate` after it.
 ///
 /// The picker places each part that carries a `UiArea` on its cells of the
-/// picker's area. A host that lays a part out by a `bevy_ui` node removes its
-/// `UiArea`, and the picker leaves that part alone. A host that draws the
+/// picker's area. A host that lays a part out by a `bevy_ui` node removes
+/// its `UiArea`, and the picker leaves that part alone: its
+/// `ComputedWidgetArea` is then the host's to keep, which plurimus's
+/// `bevy_ui` bridge does for upstream's text field. A host that draws the
 /// prompt as its own `Text` node, from [`FilePickerLook::prompt`], lays the
 /// parts out with no prompt width: a grid of `auto` and `1fr` columns, the
 /// prompt and the field on a one-rem row and the list spanning both beneath.

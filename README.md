@@ -16,7 +16,7 @@ itself.
 ```toml
 [dependencies]
 plurimus = { version = "0.11", features = ["widgets"] }
-plurimus_filepicker = "0.5"
+plurimus_filepicker = "0.6"
 ```
 
 ```rust,ignore
@@ -48,10 +48,12 @@ reach the picker there; rebind them in `FilePickerKeys` - Alt with Left or Right
 passes upstream's field except on macOS - or trigger `FilePickerCommand`.
 
 The picker places each part that carries a `UiArea` on its cells. To lay a part
-out by a `bevy_ui` node instead, remove its `UiArea`. A host that draws the
-prompt as its own `Text` node from `FilePickerLook::prompt` needs no prompt
-width: a grid on the picker of `auto` and `1fr` columns, the prompt and the
-field on a one-rem row and the list spanning both beneath.
+out by a `bevy_ui` node instead, remove its `UiArea`; its `ComputedWidgetArea`
+is then yours to keep, which plurimus's `bevy_ui` bridge does for upstream's
+text field. A host that draws the prompt as its own `Text` node from
+`FilePickerLook::prompt` needs no prompt width: a grid on the picker of `auto`
+and `1fr` columns, the prompt and the field on a one-rem row and the list
+spanning both beneath.
 
 | key                        | does                                         |
 | -------------------------- | -------------------------------------------- |
@@ -109,6 +111,7 @@ spawn.
 
 | plurimus_filepicker | plurimus | bevy |
 | ------------------- | -------- | ---- |
+| 0.6                 | 0.11     | 0.20 |
 | 0.5                 | 0.11     | 0.20 |
 | 0.4                 | 0.10     | 0.20 |
 | 0.3                 | 0.9      | 0.20 |

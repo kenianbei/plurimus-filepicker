@@ -31,13 +31,14 @@ A picker is four entities and rows the crate respawns:
   its `UiArea`, and may add `FilePickerDecorator`, a function from a file's path
   to a `RowDecoration`, and `FilePickerSource`, what the picker lists. The crate
   inserts `FilePickerParts { prompt, field, list }`, `#[non_exhaustive]`, in the
-  first `PreUpdate` after the root appears. The root's `UiWidget` draws nothing;
-  every cell of the root is a part's.
+  first `PreUpdate` after the root appears. The root's `UiWidget` draws nothing,
+  but the root is still what the pointer hits over the prompt's cells.
 - **The prompt**, the first child spawned: the public marker `FilePickerPrompt`,
-  a `UiWidget` and a `UiArea::Fixed`. Its text is `FilePickerLook::prompt` on
-  the root, the only copy; the entity holds none. A host that draws the prompt
-  itself removes its `UiWidget`, or exempts it with `StylistDisabled`, and the
-  crate stops drawing it.
+  a `UiWidget` and a `UiArea::Fixed`, and no `Hovered`, so the engine never
+  picks it: a press or hover over it is the root's. Its text is
+  `FilePickerLook::prompt` on the root, the only copy; the entity holds none. A
+  host that draws the prompt itself removes its `UiWidget`, or exempts it with
+  `StylistDisabled`, and the crate stops drawing it.
 - **The field**, a child spawned between the prompt and the list: `text_field`
   over the opening text, so `TextField`, `TextInput`, `TabIndex(0)` and a
   `UiWidget`, plus the public marker `FilePickerField` and a `UiArea::Fixed`.
@@ -159,13 +160,13 @@ frame ahead of the engine's row passes:
    beneath, the list's, and writes each part's `ComputedWidgetArea` and its
    `UiArea::Fixed` through `local_area`. A part without a `UiArea` is skipped
    and keeps whatever `ComputedWidgetArea` it has: a host that lays a part out
-   by a `bevy_ui` node removes its `UiArea`, and the part's cells are then the
-   node's. It writes no order: the parts are the root's children, so the engine
-   stacks them over it, and an app orders a picker with `ZIndex` or
-   `GlobalZIndex` on the root. A list given its area late is the engine's too:
-   its reveal of the cursor waits for an area with room, so a picker placed
-   after its rows opens at its top, and one hidden and shown again keeps the
-   offset it had.
+   by a `bevy_ui` node removes its `UiArea` and keeps that area itself, as
+   plurimus's `bevy_ui` bridge does for upstream's text field. It writes no
+   order: the parts are the root's children, so the engine stacks them over it,
+   and an app orders a picker with `ZIndex` or `GlobalZIndex` on the root. A
+   list given its area late is the engine's too: its reveal of the cursor waits
+   for an area with room, so a picker placed after its rows opens at its top,
+   and one hidden and shown again keeps the offset it had.
 
 In `Update`, `style_file_pickers` in `WidgetSystems::Style` draws the prompt
 part's `UiWidget`, reached through `FilePickerParts::prompt`: the prompt as a
@@ -224,18 +225,14 @@ A bracketed paste is the engine's: `text_input_paste` on the focused field.
 
 Two pointer observers on `bevy_picking`'s events: `file_picker_press` focuses
 the field with `FocusCause::Pressed` on a `PointerPress` on the root or on the
-list, unless the root has `PressFocusDisabled`. A press on the prompt is the
-prompt's: the engine's `press_focus`, which acts on the press's original target
-alone, walks from it, finds no `TabIndex` and clears focus; the press then
-bubbles to the root, where `file_picker_press` focuses the field, so the order
-is propagation's. A press on the root itself, which only a prompt without its
-`UiWidget` leaves uncovered, is both observers on one target, and the field ends
-up focused because `file_picker_press` runs after `press_focus`, which bevy's
-`EntityHashMap` of global observers decides rather than registration order. The
-list's own `PressFocusDisabled` stops that walk, while the engine's
-`listbox_press` still moves the cursor. A press on the field is the engine's,
-which places the caret and focuses the field through its `TabIndex`.
-`file_picker_click` triggers `FilePickerCommand` with `Enter` on a
+list, unless the root has `PressFocusDisabled`. A press on the prompt's cells is
+a press on the root. There the engine's `press_focus` finds no `TabIndex` at or
+above it and clears focus; the field ends up focused because `file_picker_press`
+runs after it, which bevy's `EntityHashMap` of global observers decides rather
+than registration order. The list's own `PressFocusDisabled` stops that walk,
+while the engine's `listbox_press` still moves the cursor. A press on the field
+is the engine's, which places the caret and focuses the field through its
+`TabIndex`. `file_picker_click` triggers `FilePickerCommand` with `Enter` on a
 `PointerClick` of the primary button with count two or more on the list.
 
 ## Tests

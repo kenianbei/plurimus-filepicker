@@ -17,8 +17,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   home. The picker's own `UiWidget` now draws nothing.
 - The picker places only the parts that carry a `UiArea`. A host that lays a
   part out by a `bevy_ui` node removes its `UiArea`, and the picker leaves that
-  part's cells to the node. With the prompt drawn as the host's own `Text`, a
-  grid of `auto` and `1fr` columns lays the parts out with no prompt width.
+  part's `ComputedWidgetArea` to the host, which plurimus's `bevy_ui` bridge
+  keeps for upstream's text field. With the prompt drawn as the host's own
+  `Text`, a grid of `auto` and `1fr` columns lays the parts out with no prompt
+  width.
 
 ### Changed
 
