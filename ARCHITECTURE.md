@@ -223,17 +223,23 @@ write the field through `FieldText`, which ends its selection.
 
 A bracketed paste is the engine's: `text_input_paste` on the focused field.
 
-Two pointer observers on `bevy_picking`'s events: `file_picker_press` focuses
-the field with `FocusCause::Pressed` on a `PointerPress` on the root or on the
-list, unless the root has `PressFocusDisabled`. A press on the prompt's cells is
-a press on the root. There the engine's `press_focus` finds no `TabIndex` at or
-above it and clears focus; the field ends up focused because `file_picker_press`
-runs after it, which bevy's `EntityHashMap` of global observers decides rather
-than registration order. The list's own `PressFocusDisabled` stops that walk,
-while the engine's `listbox_press` still moves the cursor. A press on the field
-is the engine's, which places the caret and focuses the field through its
-`TabIndex`. `file_picker_click` triggers `FilePickerCommand` with `Enter` on a
-`PointerClick` of the primary button with count two or more on the list.
+Two pointer observers on `bevy_picking`'s events. `file_picker_press` is
+observed on the root and on the list, attached in `install_file_picker_parts`,
+so on any press it runs after the engine's global `press_focus`, which bevy runs
+before an entity's own observers. On a `PointerPress` there it resolves the list
+to its picker and focuses the field with `FocusCause::Pressed`, unless the walk
+from the picker up through `ChildOf` meets a `PressFocusDisabled` before any
+`TabIndex` or `ModalOpen`, the engine's own rule for that marker. A press on the
+prompt's cells is a press on the root. There `press_focus` walks from the root,
+focuses the first `TabIndex` above it or clears focus, and `file_picker_press`
+then focuses the field, so a field that held focus loses and regains it, which
+ends its selection. The list's own `PressFocusDisabled` stops the engine's walk
+there, while the engine's `listbox_press` moves the cursor and stops a primary
+press at the list, which is why the list carries the observer as well. A press
+on the field is the engine's, which places the caret and focuses the field
+through its `TabIndex`. `file_picker_click` triggers `FilePickerCommand` with
+`Enter` on a `PointerClick` of the primary button with count two or more on the
+list.
 
 ## Tests
 
