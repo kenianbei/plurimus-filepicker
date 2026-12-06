@@ -14,6 +14,7 @@ use plurimus_widgets::{
 
 use crate::field::reclaim_list_step;
 use crate::keys::FilePickerKeys;
+use crate::keys::file_picker_press;
 use crate::layout::split_area;
 use crate::picker::{FilePicker, FilePickerLook};
 
@@ -106,12 +107,18 @@ pub(crate) fn install_file_picker_parts(
                 ChildOf(picker),
             ))
             .remove::<TabIndex>()
+            .observe(file_picker_press)
             .id();
-        commands.entity(picker).insert(FilePickerParts {
-            prompt,
-            field,
-            list,
-        });
+        // On the entities rather than global, so they run after the engine's
+        // global `press_focus` on the same press.
+        commands
+            .entity(picker)
+            .insert(FilePickerParts {
+                prompt,
+                field,
+                list,
+            })
+            .observe(file_picker_press);
     }
 }
 

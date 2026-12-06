@@ -70,7 +70,6 @@ impl Plugin for FilePickerPlugin {
         );
         app.add_observer(keys::apply_file_picker_command);
         app.add_observer(keys::file_picker_key);
-        app.add_observer(keys::file_picker_press);
         app.add_observer(keys::file_picker_click);
     }
 }
