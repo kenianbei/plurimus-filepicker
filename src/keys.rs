@@ -106,10 +106,10 @@ impl Default for FilePickerKeys {
 
 /// Applies a [`FilePickerAction`] to a picker, as its bound key would.
 ///
-/// The picker's own keys and a double click on its list arrive here too, so
-/// a host that sees a gesture the picker does not - a window's double click
-/// on a row - triggers this on the picker and gets the same `Enter`. A
-/// disabled picker ignores it.
+/// The picker's own keys, those with something to do, and a double click on
+/// its list arrive here too, so a host that sees a gesture the picker does
+/// not - a window's double click on a row - triggers this on the picker and
+/// gets the same `Enter`. A disabled picker ignores it.
 #[derive(EntityEvent, Debug, Clone, Copy)]
 pub struct FilePickerCommand {
     /// The picker.

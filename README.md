@@ -70,11 +70,11 @@ arrows do; PageUp and PageDown move by the list's height and stop at the ends. A
 list key that moves nothing - an arrow with the cursor on the only row, PageUp
 on the first row, PageDown on the last - bubbles on to the picker's ancestors,
 so a page key pressed at an end moves focus to the widget beyond it, within the
-modal when the picker is in one. So does a bound key with nothing to do: Enter
-or Tab with no entry under the cursor, and Left at a root or the floor, so Tab
-then moves focus on. To keep them, observe `FocusedInput<KeyboardInput>` on the
-picker and stop those keys there. Keys that land in one frame each act on what
-the keys before them left.
+modal when the picker is in one. So does a bound key with nothing to do: Enter,
+Tab or Right with no entry under the cursor, and Left at a root or the floor, so
+Tab then moves focus on. To keep them, observe `FocusedInput<KeyboardInput>` on
+the picker and stop those keys there. Keys that land in one frame each act on
+what the keys before them left.
 
 The field takes a plurimus text field's keys:
 

@@ -34,9 +34,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   keys still apply later in the frame, so a key after them in that frame reads
   the rows from before them.
 - A bound key with nothing to do bubbles on past the picker instead of being
-  swallowed: Enter or Tab with no entry under the cursor, as on "no match", and
-  Left at a root or the floor. Tab then reaches tab navigation. Such a key no
-  longer triggers `FilePickerCommand`.
+  swallowed: Enter, Tab or Right with no entry under the cursor, as on "no
+  match", and Left at a root or the floor. Tab then reaches tab navigation. Such
+  a key no longer triggers `FilePickerCommand`.
 - A picker under an ancestor carrying `PressFocusDisabled` no longer takes focus
   on a press, as the engine's widgets inside that ancestor do not. The marker is
   read as the engine reads it: from the picker up, stopping at the first
