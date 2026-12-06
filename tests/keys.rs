@@ -561,6 +561,22 @@ fn a_typed_name_survives_the_extension_filter() {
 }
 
 #[test]
+fn the_typed_row_carries_the_looks_badge_and_follows_a_reworded_look() {
+    let dir = scratch();
+    let mut app = support::app();
+    let look = FilePickerLook::default().with_accepts_new(true);
+    let entity = spawn_picker_with(&mut app, dir.path(), look.clone().with_new_badge("neu"));
+    type_text(&mut app, "notes");
+    assert!(rows(&app)[1].ends_with("neu"), "{:?}", rows(&app));
+
+    app.world_mut()
+        .entity_mut(entity)
+        .insert(look.with_new_badge("nuevo"));
+    app.update();
+    assert!(rows(&app)[1].ends_with("nuevo"), "{:?}", rows(&app));
+}
+
+#[test]
 fn a_typed_name_beside_its_listed_file_is_not_new() {
     let dir = scratch();
     std::fs::write(dir.path().join("copy.toml"), "").unwrap();

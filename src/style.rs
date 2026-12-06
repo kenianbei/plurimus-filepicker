@@ -1,11 +1,11 @@
 use bevy_ecs::change_detection::{DetectChanges, Ref};
-use bevy_ecs::prelude::{Query, Res};
+use bevy_ecs::prelude::{Added, Changed, Or, Query, Res};
 use plurimus_core::UiWidget;
 use plurimus_ui::bevy_input_focus::InputFocus;
 use plurimus_ui::{StateQuery, Stylable, StylistCache, UiTheme, observed};
 use plurimus_widgets::ratatui_widgets::paragraph::Paragraph;
 
-use crate::parts::{FilePickerParts, FilePickerPrompt};
+use crate::parts::{FilePickerParts, FilePickerPlaceholder, FilePickerPrompt};
 use crate::picker::{FilePicker, FilePickerLook};
 
 type Pickers<'w, 's> = Query<
@@ -41,5 +41,22 @@ pub(crate) fn style_file_pickers(
         }
         let paragraph = Paragraph::new(look.prompt.clone()).style(next.style(&theme));
         *widget = UiWidget::new(paragraph);
+    }
+}
+
+/// Draws the look's `no_match` into the placeholder part. A placeholder a
+/// host took the widget from, or exempted with `StylistDisabled`, is
+/// skipped.
+pub(crate) fn word_placeholders(
+    pickers: Query<
+        (&FilePickerLook, &FilePickerParts),
+        Or<(Changed<FilePickerLook>, Added<FilePickerParts>)>,
+    >,
+    mut placeholders: Query<&mut UiWidget, Stylable<FilePickerPlaceholder>>,
+) {
+    for (look, parts) in &pickers {
+        if let Ok(mut widget) = placeholders.get_mut(parts.placeholder) {
+            *widget = UiWidget::new(Paragraph::new(look.no_match.clone()));
+        }
     }
 }

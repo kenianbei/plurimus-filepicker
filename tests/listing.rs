@@ -6,8 +6,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use bevy_app::App;
+use bevy_app::{App, Update};
 use bevy_ecs::hierarchy::{ChildOf, Children};
+use bevy_ecs::prelude::{Commands, Entity, IntoScheduleConfigs, Query, With};
 use plurimus_core::ratatui_core::layout::Rect;
 use plurimus_core::ratatui_core::style::{Color, Style};
 use plurimus_core::ratatui_core::text::Line;
@@ -19,7 +20,7 @@ use plurimus_filepicker::{
 use plurimus_ui::{
     ComputedDisabled, ComputedWidgetArea, InteractionDisabled, StylistDisabled, UiArea,
 };
-use plurimus_widgets::{ListBoxCursor, ListBoxSelectionMarker, ListBoxStripe};
+use plurimus_widgets::{ListBoxCursor, ListBoxSelectionMarker, ListBoxStripe, WidgetSystems};
 use support::{
     app, composed_styled_frame, cursor, directory, field_of, focus, focused, list_of, path,
     placeholder_of, prompt_of, row_texts, rows, scratch, set_path, spawn_picker, spawn_picker_with,
@@ -174,6 +175,66 @@ fn a_hidden_picker_keeps_its_placeholder_hidden() {
         .remove::<Propagate<Hidden>>();
     app.update();
     assert!(!is_hidden(&app), "nothing matches");
+}
+
+#[test]
+fn the_placeholder_draws_the_looks_words_and_follows_a_reworded_look() {
+    let dir = scratch();
+    let mut app = app();
+    let look = FilePickerLook::default().with_no_match("keine");
+    let entity = spawn_picker_with(&mut app, dir.path(), look);
+    set_path(&mut app, entity, "zzz");
+    assert_eq!(rows(&app)[1], "keine");
+
+    app.world_mut()
+        .entity_mut(entity)
+        .insert(FilePickerLook::default().with_no_match("nada"));
+    app.update();
+    assert_eq!(rows(&app)[1], "nada");
+}
+
+#[test]
+fn a_picker_spawned_ahead_of_the_stylists_is_worded_once_its_parts_land() {
+    let dir = scratch();
+    let base = dir.path().to_path_buf();
+    let mut app = app();
+    let spawn_once = move |pickers: Query<(), With<FilePicker>>, mut commands: Commands| {
+        if pickers.is_empty() {
+            commands.spawn((
+                file_picker(&base),
+                UiArea::Fixed(Rect::new(0, 0, support::COLS, support::ROWS)),
+            ));
+        }
+    };
+    app.add_systems(Update, spawn_once.before(WidgetSystems::Style));
+    app.update();
+    app.update();
+    let entity = app
+        .world_mut()
+        .query_filtered::<Entity, With<FilePicker>>()
+        .single(app.world())
+        .unwrap();
+    set_path(&mut app, entity, "zzz");
+
+    assert_eq!(rows(&app)[1], "no match");
+}
+
+#[test]
+fn a_placeholder_exempt_from_the_stylist_keeps_its_widget() {
+    let dir = scratch();
+    let mut app = app();
+    let entity = spawn_picker(&mut app, dir.path());
+    let placeholder = placeholder_of(&app, entity);
+    app.world_mut()
+        .entity_mut(placeholder)
+        .insert((StylistDisabled, UiWidget::default()));
+    set_path(&mut app, entity, "zzz");
+    app.world_mut()
+        .entity_mut(entity)
+        .insert(FilePickerLook::default().with_no_match("nada"));
+    app.update();
+
+    assert_eq!(rows(&app)[1], "");
 }
 
 #[test]

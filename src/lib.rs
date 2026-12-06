@@ -68,7 +68,7 @@ impl Plugin for FilePickerPlugin {
         );
         app.add_systems(
             Update,
-            style::style_file_pickers.in_set(WidgetSystems::Style),
+            (style::style_file_pickers, style::word_placeholders).in_set(WidgetSystems::Style),
         );
         app.add_observer(keys::apply_file_picker_command);
         app.add_observer(keys::file_picker_key);
