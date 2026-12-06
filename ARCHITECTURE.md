@@ -17,7 +17,7 @@ order of the entity tree.
 
 ## Entities
 
-A picker is three entities and rows the crate respawns:
+A picker is four entities and rows the crate respawns:
 
 - **The root**, spawned by the app with `file_picker(base)`: `FilePicker` plus
   `UiWidget`. `FilePicker` holds the base path and the text the field opens
@@ -30,15 +30,21 @@ A picker is three entities and rows the crate respawns:
   `BuiltRows`, the filter the rows were last built for. The app gives the root
   its `UiArea`, and may add `FilePickerDecorator`, a function from a file's path
   to a `RowDecoration`, and `FilePickerSource`, what the picker lists. The crate
-  inserts `FilePickerParts { field, list }` in the first `PreUpdate` after the
-  root appears. The root's `UiWidget` draws the prompt alone.
-- **The field**, a child spawned beside the list: `text_field` over the opening
-  text, so `TextField`, `TextInput`, `TabIndex(0)` and a `UiWidget`, plus the
-  public marker `FilePickerField` and a `UiArea::Fixed`. The field's text is the
-  whole state. The engine edits it: `text_input_key` through the field's
-  `TextInputKeys`, `text_input_paste`, the clipboard through `Clipboard`, and
-  the pointer through `text_input_press` and `text_input_drag`; it emits
-  `ValueChange<String>`, clears the selection in `text_input_blur` on
+  inserts `FilePickerParts { prompt, field, list }`, `#[non_exhaustive]`, in the
+  first `PreUpdate` after the root appears. The root's `UiWidget` draws nothing;
+  every cell of the root is a part's.
+- **The prompt**, the first child spawned: the public marker `FilePickerPrompt`,
+  a `UiWidget` and a `UiArea::Fixed`. Its text is `FilePickerLook::prompt` on
+  the root, the only copy; the entity holds none. A host that draws the prompt
+  itself removes its `UiWidget`, or exempts it with `StylistDisabled`, and the
+  crate stops drawing it.
+- **The field**, a child spawned between the prompt and the list: `text_field`
+  over the opening text, so `TextField`, `TextInput`, `TabIndex(0)` and a
+  `UiWidget`, plus the public marker `FilePickerField` and a `UiArea::Fixed`.
+  The field's text is the whole state. The engine edits it: `text_input_key`
+  through the field's `TextInputKeys`, `text_input_paste`, the clipboard through
+  `Clipboard`, and the pointer through `text_input_press` and `text_input_drag`;
+  it emits `ValueChange<String>`, clears the selection in `text_input_blur` on
   `FocusLost`, draws the row in `style_text_inputs` and publishes the caret's
   cell in `WidgetCursor`. The picker reads and writes the text through the
   private `field::FieldText`: the field's `EditableText` when it carries one,
@@ -148,21 +154,27 @@ frame ahead of the engine's row passes:
    carry over; the engine's reveal of the cursor's row still follows in
    `WidgetSystems::Layout`.
 3. `place_file_picker_parts` runs when the root's area, look, or parts changed.
-   `layout::split_area` cuts the root's area into the first row after the
-   prompt's width in cells, the field's, and the rest, the list's, and writes
-   each part's `ComputedWidgetArea` and its `UiArea::Fixed` through
-   `local_area`. It writes no order: the parts are the root's children, so the
-   engine stacks them over it, and an app orders a picker with `ZIndex` or
+   `layout::split_area` cuts the root's area into the first row's leading prompt
+   width in cells, the prompt's, the rest of that row, the field's, and the rows
+   beneath, the list's, and writes each part's `ComputedWidgetArea` and its
+   `UiArea::Fixed` through `local_area`. A part without a `UiArea` is skipped
+   and keeps whatever `ComputedWidgetArea` it has: a host that lays a part out
+   by a `bevy_ui` node removes its `UiArea`, and the part's cells are then the
+   node's. It writes no order: the parts are the root's children, so the engine
+   stacks them over it, and an app orders a picker with `ZIndex` or
    `GlobalZIndex` on the root. A list given its area late is the engine's too:
    its reveal of the cursor waits for an area with room, so a picker placed
    after its rows opens at its top, and one hidden and shown again keeps the
    offset it had.
 
-In `Update`, `style_file_pickers` in `WidgetSystems::Style` draws the root's
-`UiWidget`: the prompt as a `Paragraph` in the root's state style, focused when
-the field is. It is gated by `StylistCache::redraws` with no value bits, and
-redraws on a changed theme or look. The field row's text, selection and caret
-are the engine's `TextField` on the field, in the field's own state style.
+In `Update`, `style_file_pickers` in `WidgetSystems::Style` draws the prompt
+part's `UiWidget`, reached through `FilePickerParts::prompt`: the prompt as a
+`Paragraph` in the root's state style, focused when the field is. A prompt with
+no `UiWidget` or with `StylistDisabled` is skipped before the gate, which is the
+root's `StylistCache::redraws` with no value bits, redrawing on a changed theme
+or look; a `UiWidget` given back to the prompt draws at the next such change.
+The field row's text, selection and caret are the engine's `TextField` on the
+field, in the field's own state style.
 
 ## Matching
 
@@ -212,9 +224,13 @@ A bracketed paste is the engine's: `text_input_paste` on the focused field.
 
 Two pointer observers on `bevy_picking`'s events: `file_picker_press` focuses
 the field with `FocusCause::Pressed` on a `PointerPress` on the root or on the
-list, unless the root has `PressFocusDisabled`. On the root the engine's
-`press_focus` finds no `TabIndex` at or above it and clears focus; the field
-ends up focused because `file_picker_press` runs after it, which bevy's
+list, unless the root has `PressFocusDisabled`. A press on the prompt is the
+prompt's: the engine's `press_focus`, which acts on the press's original target
+alone, walks from it, finds no `TabIndex` and clears focus; the press then
+bubbles to the root, where `file_picker_press` focuses the field, so the order
+is propagation's. A press on the root itself, which only a prompt without its
+`UiWidget` leaves uncovered, is both observers on one target, and the field ends
+up focused because `file_picker_press` runs after `press_focus`, which bevy's
 `EntityHashMap` of global observers decides rather than registration order. The
 list's own `PressFocusDisabled` stops that walk, while the engine's
 `listbox_press` still moves the cursor. A press on the field is the engine's,
@@ -234,7 +250,7 @@ scratch directories from `tempfile`, one of them with more entries than the list
 has rows, `spawn_picker_with`, which spawns a picker with more components from
 its first frame, `listening_parent`, which spawns an entity that records the key
 presses bubbling past a picker spawned under it, and `path`, `directory`,
-`field_of`, `list_of` and `set_path`, which reach the field and the list through
+`prompt_of`, `field_of`, `list_of` and `set_path`, which reach the parts through
 `FilePickerParts`, the last writing a new `TextInput` to the field, and
 `command`, which triggers `FilePickerCommand`. `tests/source.rs` lists an
 in-memory `DirectorySource` with no working directory; the `tempfile` tests are
