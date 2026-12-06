@@ -92,6 +92,29 @@ fn up_and_down_wrap_at_the_ends() {
 }
 
 #[test]
+fn list_keys_on_an_empty_listing_leave_the_picker() {
+    let dir = scratch();
+    let mut app = logged_app();
+    let parent = listening_parent(&mut app);
+    let entity = spawn_picker_with(&mut app, dir.path(), ChildOf(parent));
+    type_text(&mut app, "zzz");
+    let list = list_of(&app, entity);
+
+    for key in [Key::ArrowDown, Key::ArrowUp, Key::PageDown] {
+        press_key(&mut app, key);
+    }
+
+    assert!(
+        app.world()
+            .get::<Children>(list)
+            .is_none_or(|rows| rows.is_empty())
+    );
+    assert_eq!(cursor(&app, list), None);
+    let heard = &app.world().resource::<Heard>().0;
+    assert_eq!(heard, &[Key::ArrowDown, Key::ArrowUp, Key::PageDown]);
+}
+
+#[test]
 fn page_keys_at_an_end_leave_the_picker() {
     let dir = scratch();
     let mut app = logged_app();

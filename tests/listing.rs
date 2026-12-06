@@ -8,10 +8,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bevy_app::App;
 use bevy_ecs::hierarchy::{ChildOf, Children};
-use plurimus_core::UiWidget;
 use plurimus_core::ratatui_core::layout::Rect;
 use plurimus_core::ratatui_core::style::{Color, Style};
 use plurimus_core::ratatui_core::text::Line;
+use plurimus_core::{Hidden, UiWidget};
 use plurimus_filepicker::{
     FilePicker, FilePickerDecorator, FilePickerFloor, FilePickerLook, FilePickerPrompt,
     RowDecoration, file_picker,
@@ -22,7 +22,8 @@ use plurimus_ui::{
 use plurimus_widgets::{ListBoxCursor, ListBoxSelectionMarker, ListBoxStripe};
 use support::{
     app, composed_styled_frame, cursor, directory, field_of, focus, focused, list_of, path,
-    prompt_of, row_texts, rows, scratch, set_path, spawn_picker, spawn_picker_with, type_text,
+    placeholder_of, prompt_of, row_texts, rows, scratch, set_path, spawn_picker, spawn_picker_with,
+    type_text,
 };
 
 #[test]
@@ -122,6 +123,26 @@ fn nothing_matching_draws_one_dim_row_without_cursor() {
     assert_eq!(rows(&app)[1], "no match", "no gutter without a cursor");
     let list = list_of(&app, entity);
     assert_eq!(cursor(&app, list), None);
+}
+
+#[test]
+fn the_placeholder_shows_only_while_nothing_matches() {
+    let dir = scratch();
+    let mut app = app();
+    let entity = spawn_picker(&mut app, dir.path());
+    let placeholder = placeholder_of(&app, entity);
+    assert!(
+        app.world().get::<Hidden>(placeholder).is_some(),
+        "rows at first"
+    );
+
+    set_path(&mut app, entity, "zzz");
+    assert!(app.world().get::<Hidden>(placeholder).is_none());
+
+    set_path(&mut app, entity, "a.");
+    assert!(app.world().get::<Hidden>(placeholder).is_some());
+    assert_eq!(row_texts(&app), ["a.txt"]);
+    assert_eq!(rows(&app)[1], "> a.txt");
 }
 
 #[test]
@@ -288,20 +309,24 @@ fn a_part_without_a_ui_area_is_the_hosts() {
     let dir = scratch();
     let mut app = app();
     let entity = spawn_picker(&mut app, dir.path());
-    let list = list_of(&app, entity);
+    let parts = [list_of(&app, entity), placeholder_of(&app, entity)];
     let hosts = ComputedWidgetArea(Rect::new(1, 1, 3, 3));
-    app.world_mut()
-        .entity_mut(list)
-        .remove::<UiArea>()
-        .insert(hosts);
+    for part in parts {
+        app.world_mut()
+            .entity_mut(part)
+            .remove::<UiArea>()
+            .insert(hosts);
+    }
 
     app.world_mut()
         .entity_mut(entity)
         .insert(FilePickerLook::default().with_prompt("abc> "));
     app.update();
 
-    assert!(app.world().get::<UiArea>(list).is_none());
-    assert_eq!(app.world().get::<ComputedWidgetArea>(list), Some(&hosts));
+    for part in parts {
+        assert!(app.world().get::<UiArea>(part).is_none());
+        assert_eq!(app.world().get::<ComputedWidgetArea>(part), Some(&hosts));
+    }
 }
 
 #[test]
