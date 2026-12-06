@@ -4,7 +4,7 @@ use bevy_ecs::prelude::{
     Added, Changed, Commands, Component, Entity, Has, Or, Query, ResMut, With, Without,
 };
 use plurimus_core::ratatui_core::layout::{Rect, Size};
-use plurimus_core::{CameraViewports, ComputedUiCamera, UiArea, local_area};
+use plurimus_core::{CameraViewports, ComputedUiCamera, UiArea, UiWidget, local_area};
 use plurimus_ui::bevy_input_focus::tab_navigation::TabIndex;
 use plurimus_ui::bevy_input_focus::{FocusCause, InputFocus};
 use plurimus_ui::{ComputedWidgetArea, KeyBinding, PressFocusDisabled, ScrollArea};
@@ -17,9 +17,15 @@ use crate::keys::FilePickerKeys;
 use crate::layout::split_area;
 use crate::picker::{FilePicker, FilePickerLook};
 
-/// The picker's two children, spawned in the first `PreUpdate` after it.
+/// The picker's children, spawned in the first `PreUpdate` after it.
 #[derive(Component, Debug, Clone, Copy)]
+#[non_exhaustive]
 pub struct FilePickerParts {
+    /// The prompt, drawn from [`FilePickerLook::prompt`] while it carries a
+    /// `UiWidget`.
+    ///
+    /// [`FilePickerLook::prompt`]: crate::FilePickerLook::prompt
+    pub prompt: Entity,
     /// The path field: a `TextField` the engine edits, which holds the
     /// picker's focus and is its tab stop.
     pub field: Entity,
@@ -45,6 +51,10 @@ pub struct FilePickerParts {
 #[derive(Component, Debug, Clone, Copy)]
 pub struct FilePickerField;
 
+/// Marks a picker's prompt.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct FilePickerPrompt;
+
 /// Marks a picker's list.
 #[derive(Component, Debug, Clone, Copy)]
 pub struct FilePickerList;
@@ -55,6 +65,14 @@ pub(crate) fn install_file_picker_parts(
     mut commands: Commands,
 ) {
     for (picker, state) in &pickers {
+        let prompt = commands
+            .spawn((
+                FilePickerPrompt,
+                UiWidget::default(),
+                UiArea::Fixed(Rect::ZERO),
+                ChildOf(picker),
+            ))
+            .id();
         let field = commands
             .spawn((
                 text_field(state.opened_on()),
@@ -77,9 +95,11 @@ pub(crate) fn install_file_picker_parts(
             ))
             .remove::<TabIndex>()
             .id();
-        commands
-            .entity(picker)
-            .insert(FilePickerParts { field, list });
+        commands.entity(picker).insert(FilePickerParts {
+            prompt,
+            field,
+            list,
+        });
     }
 }
 
@@ -95,7 +115,8 @@ type Pickers<'w, 's> = Query<
     With<FilePicker>,
 >;
 
-/// Places the field after the prompt on the first row and the list beneath.
+/// Places the prompt and the field after it on the first row and the list
+/// beneath.
 pub(crate) fn place_file_picker_parts(
     cameras: CameraViewports,
     pickers: Pickers,
@@ -108,8 +129,12 @@ pub(crate) fn place_file_picker_parts(
         }
         let viewport = cameras.of(camera.0);
         let prompt = u16::try_from(look.prompt.width()).unwrap_or(u16::MAX);
-        let (field, list) = split_area(picker_area.0, prompt);
-        for (part, rect) in [(pair.field, field), (pair.list, list)] {
+        let (prompt, field, list) = split_area(picker_area.0, prompt);
+        for (part, rect) in [
+            (pair.prompt, prompt),
+            (pair.field, field),
+            (pair.list, list),
+        ] {
             let Ok((mut area, mut computed)) = parts.get_mut(part) else {
                 continue;
             };

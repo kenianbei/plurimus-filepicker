@@ -6,18 +6,21 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use bevy_app::App;
 use bevy_ecs::hierarchy::{ChildOf, Children};
+use plurimus_core::UiWidget;
 use plurimus_core::ratatui_core::layout::Rect;
 use plurimus_core::ratatui_core::style::{Color, Style};
 use plurimus_core::ratatui_core::text::Line;
 use plurimus_filepicker::{
-    FilePicker, FilePickerDecorator, FilePickerFloor, FilePickerLook, RowDecoration, file_picker,
+    FilePicker, FilePickerDecorator, FilePickerFloor, FilePickerLook, FilePickerPrompt,
+    RowDecoration, file_picker,
 };
 use plurimus_ui::{ComputedDisabled, ComputedWidgetArea, InteractionDisabled, UiArea};
 use plurimus_widgets::{ListBoxCursor, ListBoxSelectionMarker, ListBoxStripe};
 use support::{
     app, composed_styled_frame, cursor, directory, field_of, focus, focused, list_of, path,
-    row_texts, rows, scratch, set_path, spawn_picker, spawn_picker_with, type_text,
+    prompt_of, row_texts, rows, scratch, set_path, spawn_picker, spawn_picker_with, type_text,
 };
 
 #[test]
@@ -262,17 +265,32 @@ fn the_field_follows_the_prompts_width() {
     let dir = scratch();
     let mut app = app();
     let entity = spawn_picker(&mut app, dir.path());
-    let field = field_of(&app, entity);
+    let (prompt, field) = (prompt_of(&app, entity), field_of(&app, entity));
     set_path(&mut app, entity, "b.");
+    let area_of = |app: &App, part| app.world().get::<ComputedWidgetArea>(part).unwrap().0;
+    assert!(app.world().get::<FilePickerPrompt>(prompt).is_some());
+    assert_eq!(area_of(&app, prompt), Rect::new(0, 0, 2, 1));
 
     app.world_mut()
         .entity_mut(entity)
         .insert(FilePickerLook::default().with_prompt("abc> "));
     app.update();
 
-    let area = app.world().get::<ComputedWidgetArea>(field).unwrap().0;
-    assert_eq!(area, Rect::new(5, 0, support::COLS - 5, 1));
+    assert_eq!(area_of(&app, prompt), Rect::new(0, 0, 5, 1));
+    assert_eq!(area_of(&app, field), Rect::new(5, 0, support::COLS - 5, 1));
     assert_eq!(rows(&app)[0], "abc> b.");
+}
+
+#[test]
+fn a_prompt_without_its_widget_leaves_the_row_to_the_field() {
+    let dir = scratch();
+    let mut app = app();
+    let entity = spawn_picker(&mut app, dir.path());
+    let prompt = prompt_of(&app, entity);
+    app.world_mut().entity_mut(prompt).remove::<UiWidget>();
+    set_path(&mut app, entity, "b.");
+
+    assert_eq!(rows(&app)[0], "  b.");
 }
 
 const BADGE: &str = "X";

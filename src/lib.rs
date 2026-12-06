@@ -20,7 +20,7 @@ mod source;
 mod style;
 
 pub use keys::{FilePickerAction, FilePickerCommand, FilePickerKeys};
-pub use parts::{FilePickerField, FilePickerList, FilePickerParts};
+pub use parts::{FilePickerField, FilePickerList, FilePickerParts, FilePickerPrompt};
 pub use picker::{
     FilePicker, FilePickerDecorator, FilePickerFloor, FilePickerLook, FilePickerMatchStyle,
     RowDecoration, file_picker,

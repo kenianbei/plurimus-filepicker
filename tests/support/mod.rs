@@ -129,6 +129,10 @@ fn parts(app: &App, picker: Entity) -> FilePickerParts {
         .expect("the picker spawned its parts")
 }
 
+pub fn prompt_of(app: &App, picker: Entity) -> Entity {
+    parts(app, picker).prompt
+}
+
 pub fn field_of(app: &App, picker: Entity) -> Entity {
     parts(app, picker).field
 }
