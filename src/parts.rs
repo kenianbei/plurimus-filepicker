@@ -4,7 +4,6 @@ use bevy_ecs::prelude::{
     Added, Changed, Commands, Component, Entity, Has, Or, Query, ResMut, With, Without,
 };
 use plurimus_core::ratatui_core::layout::{Rect, Size};
-use plurimus_core::ratatui_core::style::{Modifier, Style};
 use plurimus_core::ratatui_core::text::Line;
 use plurimus_core::{
     CameraViewports, ComputedUiCamera, Hidden, Propagate, UiArea, UiWidget, local_area,
@@ -20,7 +19,7 @@ use plurimus_widgets::{
 use crate::field::reclaim_list_step;
 use crate::keys::{FilePickerKeys, file_picker_press};
 use crate::layout::split_area;
-use crate::listing::refresh_on_edit;
+use crate::listing::{DIM, refresh_on_edit};
 use crate::picker::{FilePicker, FilePickerLook};
 
 const NO_MATCH: &str = "no match";
@@ -52,8 +51,7 @@ pub struct FilePickerParts {
     pub field: Entity,
     /// The `ListBox` of entries, stepped from the field.
     pub list: Entity,
-    /// What the list's area shows while nothing is left to list, over the
-    /// list; hidden by `Propagate(Hidden)` while there are rows.
+    /// The [`FilePickerPlaceholder`] over the list.
     pub placeholder: Entity,
 }
 
@@ -147,9 +145,8 @@ pub(crate) fn install_file_picker_parts(
     }
 }
 
-/// Spawns the placeholder hidden, until a rebuild leaves the list no rows.
 fn spawn_placeholder(commands: &mut Commands, picker: Entity) -> Entity {
-    let no_match = Line::styled(NO_MATCH, Style::new().add_modifier(Modifier::DIM));
+    let no_match = Line::styled(NO_MATCH, DIM);
     commands
         .spawn((
             FilePickerPlaceholder,

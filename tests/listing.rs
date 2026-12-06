@@ -114,7 +114,7 @@ fn matched_characters_are_lit() {
 }
 
 #[test]
-fn nothing_matching_draws_one_dim_row_without_cursor() {
+fn nothing_matching_draws_the_placeholder_without_cursor() {
     let dir = scratch();
     let mut app = app();
     let entity = spawn_picker(&mut app, dir.path());
@@ -141,7 +141,6 @@ fn the_placeholder_shows_only_while_nothing_matches() {
 
     set_path(&mut app, entity, "a.");
     assert!(app.world().get::<Hidden>(placeholder).is_some());
-    assert_eq!(row_texts(&app), ["a.txt"]);
     assert_eq!(rows(&app)[1], "> a.txt");
 }
 

@@ -26,7 +26,7 @@ use crate::source::{DirectorySource, DiskSource, FilePickerSource};
 const HIDDEN_PREFIX: char = '.';
 const PARENT: &str = "..";
 const NEW_BADGE: &str = "new";
-const DIM: Style = Style::new().add_modifier(Modifier::DIM);
+pub(crate) const DIM: Style = Style::new().add_modifier(Modifier::DIM);
 const UNDECORATED: RowDecoration = RowDecoration {
     trailing: None,
     style: Style::new(),
@@ -226,7 +226,7 @@ impl Refresh<'_, '_> {
         }
         let cursor = spawn_listing(&mut self.commands, list, &rows.listing, &built);
         let mut placeholder = self.commands.entity(rows.parts.placeholder);
-        // No cursor is no row. `try_`: a host may have despawned it.
+        // `try_`: a host may have despawned it.
         if cursor.is_some() {
             placeholder.try_insert(Propagate(Hidden));
         } else {
