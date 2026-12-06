@@ -4,14 +4,12 @@ use bevy_ecs::prelude::{
     Added, Changed, Commands, Component, Entity, Has, Or, Query, ResMut, With, Without,
 };
 use plurimus_core::ratatui_core::layout::{Rect, Size};
-use plurimus_core::ratatui_core::text::Line;
 use plurimus_core::{
     CameraViewports, ComputedUiCamera, Hidden, Propagate, UiArea, UiWidget, local_area,
 };
 use plurimus_ui::bevy_input_focus::tab_navigation::TabIndex;
 use plurimus_ui::bevy_input_focus::{FocusCause, InputFocus};
 use plurimus_ui::{ComputedWidgetArea, KeyBinding, PressFocusDisabled, ScrollArea};
-use plurimus_widgets::ratatui_widgets::paragraph::Paragraph;
 use plurimus_widgets::{
     ListBoxCursor, ListBoxSelectionMarker, ListBoxStripe, TextInputKeys, listbox, text_field,
 };
@@ -19,10 +17,8 @@ use plurimus_widgets::{
 use crate::field::reclaim_list_step;
 use crate::keys::{FilePickerKeys, file_picker_press};
 use crate::layout::split_area;
-use crate::listing::{DIM, refresh_on_edit};
+use crate::listing::refresh_on_edit;
 use crate::picker::{FilePicker, FilePickerLook};
-
-const NO_MATCH: &str = "no match";
 
 /// The picker's children, spawned in the first `PreUpdate` after it.
 ///
@@ -82,12 +78,15 @@ pub struct FilePickerPrompt;
 #[derive(Component, Debug, Clone, Copy)]
 pub struct FilePickerList;
 
-/// Marks a picker's placeholder, which draws a dim "no match" over the
-/// list's area while the list has no rows.
+/// Marks a picker's placeholder, which draws [`FilePickerLook::no_match`]
+/// over the list's area while the list has no rows.
 ///
-/// It is never picked, so a press over it is the list's or the picker's. A
-/// host that words or draws it otherwise removes its `UiWidget` and draws
-/// its own while it is not `Hidden`.
+/// It is never picked, so a press over it is the list's or the picker's.
+/// The picker redraws it whenever the look changes. A host that draws it
+/// otherwise removes its `UiWidget`, or exempts it with `StylistDisabled`,
+/// and draws its own while it is not `Hidden`.
+///
+/// [`FilePickerLook::no_match`]: crate::FilePickerLook::no_match
 #[derive(Component, Debug, Clone, Copy)]
 pub struct FilePickerPlaceholder;
 
@@ -146,11 +145,10 @@ pub(crate) fn install_file_picker_parts(
 }
 
 fn spawn_placeholder(commands: &mut Commands, picker: Entity) -> Entity {
-    let no_match = Line::styled(NO_MATCH, DIM);
     commands
         .spawn((
             FilePickerPlaceholder,
-            UiWidget::new(Paragraph::new(no_match)),
+            UiWidget::default(),
             UiArea::Fixed(Rect::ZERO),
             Propagate(Hidden),
             ChildOf(picker),

@@ -97,8 +97,8 @@ impl FilePicker {
     }
 }
 
-/// The picker's look: whether dot-entries are listed, and what precedes the
-/// field.
+/// The picker's look: which entries are listed, and the words it draws
+/// around them.
 #[derive(Component, Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct FilePickerLook {
