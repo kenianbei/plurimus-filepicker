@@ -16,7 +16,9 @@ use plurimus_filepicker::{
     FilePicker, FilePickerDecorator, FilePickerFloor, FilePickerLook, FilePickerPrompt,
     RowDecoration, file_picker,
 };
-use plurimus_ui::{ComputedDisabled, ComputedWidgetArea, InteractionDisabled, UiArea};
+use plurimus_ui::{
+    ComputedDisabled, ComputedWidgetArea, InteractionDisabled, StylistDisabled, UiArea,
+};
 use plurimus_widgets::{ListBoxCursor, ListBoxSelectionMarker, ListBoxStripe};
 use support::{
     app, composed_styled_frame, cursor, directory, field_of, focus, focused, list_of, path,
@@ -310,6 +312,24 @@ fn a_prompt_without_its_widget_leaves_the_row_to_the_field() {
     let prompt = prompt_of(&app, entity);
     app.world_mut().entity_mut(prompt).remove::<UiWidget>();
     set_path(&mut app, entity, "b.");
+
+    assert_eq!(rows(&app)[0], "  b.");
+}
+
+#[test]
+fn a_prompt_exempt_from_styling_is_not_drawn() {
+    let dir = scratch();
+    let mut app = app();
+    let entity = spawn_picker(&mut app, dir.path());
+    let prompt = prompt_of(&app, entity);
+    app.world_mut()
+        .entity_mut(prompt)
+        .insert((StylistDisabled, UiWidget::default()));
+    set_path(&mut app, entity, "b.");
+    app.world_mut()
+        .entity_mut(entity)
+        .insert(FilePickerLook::default());
+    app.update();
 
     assert_eq!(rows(&app)[0], "  b.");
 }

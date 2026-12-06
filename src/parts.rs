@@ -21,9 +21,12 @@ use crate::picker::{FilePicker, FilePickerLook};
 ///
 /// The picker places each part that carries a `UiArea` on its cells of the
 /// picker's area. A host that lays a part out by a `bevy_ui` node removes its
-/// `UiArea`, and the picker leaves that part alone; a grid of `auto` and
-/// `1fr` columns, with the prompt and the field on a one-rem row and the
-/// list spanning both beneath, needs no prompt width.
+/// `UiArea`, and the picker leaves that part alone. A host that draws the
+/// prompt as its own `Text` node, from [`FilePickerLook::prompt`], lays the
+/// parts out with no prompt width: a grid of `auto` and `1fr` columns, the
+/// prompt and the field on a one-rem row and the list spanning both beneath.
+///
+/// [`FilePickerLook::prompt`]: crate::FilePickerLook::prompt
 #[derive(Component, Debug, Clone, Copy)]
 #[non_exhaustive]
 pub struct FilePickerParts {
@@ -66,7 +69,7 @@ pub struct FilePickerPrompt;
 #[derive(Component, Debug, Clone, Copy)]
 pub struct FilePickerList;
 
-/// Spawns the field and the list under a new picker.
+/// Spawns the prompt, the field and the list under a new picker.
 pub(crate) fn install_file_picker_parts(
     pickers: Query<(Entity, &FilePicker), Added<FilePicker>>,
     mut commands: Commands,

@@ -1,5 +1,5 @@
 use bevy_ecs::change_detection::{DetectChanges, Ref};
-use bevy_ecs::prelude::{Query, Res, With};
+use bevy_ecs::prelude::{Query, Res};
 use plurimus_core::UiWidget;
 use plurimus_ui::bevy_input_focus::InputFocus;
 use plurimus_ui::{StateQuery, Stylable, StylistCache, UiTheme, observed};
@@ -21,13 +21,13 @@ type Pickers<'w, 's> = Query<
 >;
 
 /// Draws the prompt into its part, styled by the picker's state and
-/// focused while the field is. A prompt a host took the widget from is
-/// skipped.
+/// focused while the field is. A prompt a host took the widget from, or
+/// exempted with `StylistDisabled`, is skipped.
 pub(crate) fn style_file_pickers(
     theme: Res<UiTheme>,
     focus: Res<InputFocus>,
     mut pickers: Pickers,
-    mut prompts: Query<&mut UiWidget, With<FilePickerPrompt>>,
+    mut prompts: Query<&mut UiWidget, Stylable<FilePickerPrompt>>,
 ) {
     for (state, look, parts, mut cache) in &mut pickers {
         // Before `redraws`, which records the draw as done.
